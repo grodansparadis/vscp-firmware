@@ -739,6 +739,83 @@ TEST(_vscp_frmw2, nickname_discovery_probes_then_assigns_free_nickname)
   ASSERT_EQ(2, g_stub.stdreg_change_calls); // app told to persist the nickname (MSB + LSB)
 }
 
+// Segment controller answers the probe for nickname 0 and assigns a nickname
+TEST(_vscp_frmw2, nickname_assigned_by_segment_controller)
+{
+  vscp_frmw2_firmware_config_t cfg;
+  init_config(cfg);
+  cfg.level    = VSCP_LEVEL1;
+  cfg.nickname = 0xffff;
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, vscp_frmw2_init(&cfg));
+  reset_stub();
+
+  vscp_event_t ack = make_event(VSCP_CLASS1_PROTOCOL, VSCP_TYPE_PROTOCOL_PROBE_ACK, nullptr, 0, 0x00);
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, vscp_frmw2_work(&cfg, &ack));
+  ASSERT_EQ(FRMW2_STATE_PREACTIVE, cfg.state);
+
+  // Set nickname: old 0xff (unassigned), new 0x42
+  uint8_t data[2]  = { 0xff, 0x42 };
+  vscp_event_t set = make_event(VSCP_CLASS1_PROTOCOL, VSCP_TYPE_PROTOCOL_SET_NICKNAME, data, 2, 0x00);
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, vscp_frmw2_work(&cfg, &set));
+  ASSERT_EQ(0x42, cfg.nickname);
+  ASSERT_EQ(FRMW2_STATE_ACTIVE, cfg.state);
+  ASSERT_EQ(2, g_stub.stdreg_change_calls); // app told to persist the nickname
+  ASSERT_EQ(VSCP_TYPE_PROTOCOL_NICKNAME_ACCEPTED, g_stub.last_sent.vscp_type);
+  ASSERT_EQ(0x42, g_stub.last_sent.GUID[15]); // sent with the new nickname
+}
+
+// Set nickname for another node is ignored
+TEST(_vscp_frmw2, set_nickname_for_other_node_ignored_while_waiting)
+{
+  vscp_frmw2_firmware_config_t cfg;
+  init_config(cfg);
+  cfg.level    = VSCP_LEVEL1;
+  cfg.nickname = 0xffff;
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, vscp_frmw2_init(&cfg));
+  vscp_event_t ack = make_event(VSCP_CLASS1_PROTOCOL, VSCP_TYPE_PROTOCOL_PROBE_ACK, nullptr, 0, 0x00);
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, vscp_frmw2_work(&cfg, &ack));
+  reset_stub();
+
+  uint8_t data[2]  = { 0x17, 0x42 };
+  vscp_event_t set = make_event(VSCP_CLASS1_PROTOCOL, VSCP_TYPE_PROTOCOL_SET_NICKNAME, data, 2, 0x00);
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, vscp_frmw2_work(&cfg, &set));
+  ASSERT_EQ(0xffff, cfg.nickname);
+  ASSERT_EQ(FRMW2_STATE_PREACTIVE, cfg.state);
+  ASSERT_EQ(0, g_stub.send_calls);
+}
+
+// The segment controller answers the probe but never assigns a nickname:
+// the node probes for a free nickname from 1 (it does not just take 1)
+TEST(_vscp_frmw2, segment_controller_timeout_probes_from_nickname_1)
+{
+  vscp_frmw2_firmware_config_t cfg;
+  init_config(cfg);
+  cfg.level    = VSCP_LEVEL1;
+  cfg.nickname = 0xffff;
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, vscp_frmw2_init(&cfg));
+  vscp_event_t ack = make_event(VSCP_CLASS1_PROTOCOL, VSCP_TYPE_PROTOCOL_PROBE_ACK, nullptr, 0, 0x00);
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, vscp_frmw2_work(&cfg, &ack));
+  ASSERT_EQ(FRMW2_STATE_PREACTIVE, cfg.state);
+  reset_stub();
+
+  g_stub.now_ms += VSCP_SEGCTRL_RESPONSE_TIMEOUT + 1;
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, vscp_frmw2_work(&cfg, nullptr));
+  ASSERT_EQ(FRMW2_STATE_PROBE, cfg.state);
+  ASSERT_EQ(0xffff, cfg.nickname); // still unassigned
+  ASSERT_EQ(VSCP_TYPE_PROTOCOL_NEW_NODE_ONLINE, g_stub.last_sent.vscp_type);
+  ASSERT_EQ(1, g_stub.last_sent.pdata[0]); // probe for nickname 1
+
+  // Nickname 1 is taken: then 2, which is free
+  vscp_event_t ack1 = make_event(VSCP_CLASS1_PROTOCOL, VSCP_TYPE_PROTOCOL_PROBE_ACK, nullptr, 0, 0x01);
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, vscp_frmw2_work(&cfg, &ack1));
+  for (int i = 0; i < 2000 && FRMW2_STATE_ACTIVE != cfg.state; i++) {
+    g_stub.now_ms += 10;
+    vscp_frmw2_work(&cfg, nullptr);
+  }
+  ASSERT_EQ(FRMW2_STATE_ACTIVE, cfg.state);
+  ASSERT_EQ(2, cfg.nickname);
+}
+
 TEST(_vscp_frmw2, nickname_discovery_error_when_all_nicknames_taken)
 {
   vscp_frmw2_firmware_config_t cfg;

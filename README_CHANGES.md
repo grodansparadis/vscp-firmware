@@ -7,6 +7,7 @@ tagged, rename **Unreleased** to the version and date, and start a new
 
 ## Unreleased
 
+- level2, Level I nickname discovery with a segment controller: Set Nickname for an unassigned node (old nickname 0xff) was never accepted (compared with 0xffff); after it was accepted the node stayed in the pre-active state (it never handled events); when the segment controller did not assign a nickname in time the node took nickname 1 instead of probing for a free one. Tests added
 - level2: the capabilities event (CLASS2.PROTOCOL 1024/20) no longer claims SSL support: byte 7 is 0x28 (IPv4, two connections), it was 0x38
 - docs: Level II firmware, link protocol and fifo pages brought up to date with the code (context field names, decision matrix row formats, `vscp_frmw2_setup_event()`, `vscp_link_parser()`, the `ops` callbacks, who frees events); docs index lists all pages and where to start; link protocol callback checklist uses the `ops` fields
 - link protocol: `setguid` answered with a parameter error when the GUID was set; it now answers `+OK`

@@ -393,10 +393,13 @@ vscp_frmw2_nickname_wait(vscp_frmw2_firmware_context_t *pctx, const vscp_event_t
   // If segment controller does not respond withing set timeout period
   // go back to probe state
   if ((pctx->ops->get_milliseconds(pctx) - pctx->timer) > VSCP_SEGCTRL_RESPONSE_TIMEOUT) {
-    pctx->nickname = 1; // Skip probing of segment controller this time
-    pctx->state    = FRMW2_STATE_NONE;
-    pctx->substate = FRMW2_SUBSTATE_NONE;
-    return VSCP_ERROR_SUCCESS;
+    // No nickname from the segment controller: probe for a free nickname,
+    // starting with 1 (the segment controller is not probed again)
+    pctx->probe_nickname      = 1;
+    pctx->probe_timeout_count = 0;
+    pctx->state               = FRMW2_STATE_PROBE;
+    pctx->substate            = FRMW2_SUBSTATE_NONE;
+    return vscp_frmw2_nickname_discovery(pctx, NULL);
   }
 
   // If no event to handle noting more to do for now
@@ -414,10 +417,13 @@ vscp_frmw2_nickname_wait(vscp_frmw2_firmware_context_t *pctx, const vscp_event_t
       // 8-bit nickname
       if (2 == ADJSIZEV) {
         // Addressed to us?
-        if (construct_unsigned16(0, EVDTA(0)) == pctx->nickname) {
+        // (an unassigned node has nickname 0xff here and 0xffff in the context)
+        if (EVDTA(0) == (pctx->nickname & 0xff)) {
 
           // Set nickname
           pctx->nickname = EVDTA(1);
+          pctx->state    = FRMW2_STATE_ACTIVE;
+          pctx->substate = FRMW2_SUBSTATE_NONE;
 
           // Inform app. that nickname changed
           pctx->ops->stdreg_change(pctx, VSCP_STD_REGISTER_NICKNAME_ID_MSB);
@@ -444,6 +450,8 @@ vscp_frmw2_nickname_wait(vscp_frmw2_firmware_context_t *pctx, const vscp_event_t
 
           // Set nickname
           pctx->nickname = construct_unsigned16(EVDTA(2), EVDTA(3));
+          pctx->state    = FRMW2_STATE_ACTIVE;
+          pctx->substate = FRMW2_SUBSTATE_NONE;
 
           // Inform app. that nickname changed
           pctx->ops->stdreg_change(pctx, VSCP_STD_REGISTER_NICKNAME_ID_MSB);
