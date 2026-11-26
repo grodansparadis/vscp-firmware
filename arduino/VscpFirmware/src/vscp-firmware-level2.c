@@ -1412,71 +1412,46 @@ vscp_frmw2_handle_protocol_event(vscp_frmw2_firmware_context_t *pctx, const vscp
 
     switch (pev->vscp_type) {
 
-      case VSCP2_TYPE_PROTOCOL_READ_REGISTER: {
-
-        // Must be at least GUID + start reg
-        if (pev->sizeData < 22) {
-          return VSCP_ERROR_PARAMETER;
+      /*
+        Read: GUID (16), start register (4, MSB first), count (2, MSB first).
+        Direct read: the same without the GUID.
+      */
+      case VSCP2_TYPE_PROTOCOL_READ_REGISTER:
+      case VSCP2_TYPE_PROTOCOL_READ_REGISTER_DIRECT: {
+        const uint16_t pos = (VSCP2_TYPE_PROTOCOL_READ_REGISTER == pev->vscp_type) ? 16 : 0;
+        if (pev->sizeData < (pos + 6)) {
+          return VSCP_ERROR_INVALID_FRAME;
         }
-
-        if (NULL == pev->pdata) {
-          return VSCP_ERROR_INVALID_POINTER;
+        if (pos && (0 != memcmp(pev->pdata, pctx->guid, sizeof(pctx->guid)))) {
+          return VSCP_ERROR_SUCCESS; // Not to us
         }
-
-        // Get start position
-        uint32_t startpos = construct_unsigned32(pev->pdata[16], pev->pdata[17], pev->pdata[18], pev->pdata[19]);
-
-        // If size is given get it
-        uint16_t cnt = construct_unsigned16(pev->pdata[20], pev->pdata[21]);
-        if (cnt > (512 - 4)) {
-          cnt = (512 - 4);
-        }
+        uint32_t startpos = construct_unsigned32(pev->pdata[pos], pev->pdata[pos + 1], pev->pdata[pos + 2], pev->pdata[pos + 3]);
+        uint16_t cnt      = construct_unsigned16(pev->pdata[pos + 4], pev->pdata[pos + 5]);
         rv = vscp_frmw2_vscp2_register_read(pctx, startpos, cnt);
       } break;
 
-      case VSCP2_TYPE_PROTOCOL_WRITE_REGISTER: {
-
-        // Must be at least GUID + start reg + one data byte
-        if (pev->sizeData < 23) {
-          return VSCP_ERROR_PARAMETER;
+      /*
+        Write: GUID (16), start register (4, MSB first), data.
+        Direct write: the same without the GUID.
+      */
+      case VSCP2_TYPE_PROTOCOL_WRITE_REGISTER:
+      case VSCP2_TYPE_PROTOCOL_WRITE_REGISTER_DIRECT: {
+        const uint16_t pos = (VSCP2_TYPE_PROTOCOL_WRITE_REGISTER == pev->vscp_type) ? 16 : 0;
+        if (pev->sizeData < (pos + 5)) {
+          return VSCP_ERROR_INVALID_FRAME;
         }
-
-        if (NULL == pev->pdata) {
-          return VSCP_ERROR_INVALID_POINTER;
+        if (pos && (0 != memcmp(pev->pdata, pctx->guid, sizeof(pctx->guid)))) {
+          return VSCP_ERROR_SUCCESS; // Not to us
         }
-
-        // Get start position
-        uint32_t startpos = construct_unsigned32(pev->pdata[16], pev->pdata[17], pev->pdata[18], pev->pdata[19]);
-
-        rv = vscp_frmw2_vscp2_register_write(pctx, startpos, pev->sizeData - 20, (const uint8_t *) &pev->pdata[16 + 4]);
+        uint32_t startpos = construct_unsigned32(pev->pdata[pos], pev->pdata[pos + 1], pev->pdata[pos + 2], pev->pdata[pos + 3]);
+        rv = vscp_frmw2_vscp2_register_write(pctx, startpos, (uint16_t) (pev->sizeData - pos - 4), &pev->pdata[pos + 4]);
       } break;
 
-      case VSCP2_TYPE_PROTOCOL_WHO_IS_THERE_RESPONSE: {
-        // char devname[64];
-        // char url[32];
-
-        vscp_event_t *pevrply = vscp_fwhlp_newEvent();
-        if (NULL == pevrply) {
-          rv = VSCP_ERROR_MEMORY;
-          break;
-        }
-        if (VSCP_ERROR_SUCCESS != (rv = vscp_frmw2_setup_event(pctx, pevrply, VSCP_MAX_DATA))) {
-          vscp_fwhlp_deleteEvent(&pevrply);
-          break;
-        }
-
-        vscp_frmw2_memcpy(pevrply->pdata, VSCP_MAX_DATA, pctx->guid, sizeof(pctx->guid));
-        vscp_frmw2_memcpy(&pevrply->pdata[sizeof(pctx->guid)],
-                          VSCP_MAX_DATA - sizeof(pctx->guid),
-                          pctx->mdfurl,
-                          sizeof(pctx->mdfurl));
-        pevrply->sizeData = sizeof(pctx->guid) + sizeof(pctx->mdfurl);
-        rv                = pctx->ops->send_event(pctx, pevrply);
-        vscp_fwhlp_deleteEvent(&pevrply);
-        if (VSCP_ERROR_SUCCESS != rv) {
-          return rv;
-        }
-      } break;
+      /*
+        VSCP2_TYPE_PROTOCOL_WHO_IS_THERE_RESPONSE is the answer to a Who is
+        there request (CLASS1.PROTOCOL, Type=31, handled above) and is not
+        answered: two nodes would answer each other forever.
+      */
     }
   }
 
@@ -1541,6 +1516,18 @@ vscp_frmw2_vscp2_register_read(vscp_frmw2_firmware_context_t *pctx, uint32_t sta
     return VSCP_ERROR_INVALID_POINTER;
   }
 
+  if (0 == count) {
+    return VSCP_ERROR_PARAMETER;
+  }
+
+  // At most 508 registers in one response, and not past the last register
+  if (count > (VSCP_MAX_DATA - 4)) {
+    count = VSCP_MAX_DATA - 4;
+  }
+  if ((uint32_t) (count - 1) > (0xffffffff - startreg)) {
+    count = (uint16_t) (0xffffffff - startreg + 1);
+  }
+
   int rv;
 
   /* NOTE: This function owns ev.pdata; it is freed on all return paths. */
@@ -1548,28 +1535,24 @@ vscp_frmw2_vscp2_register_read(vscp_frmw2_firmware_context_t *pctx, uint32_t sta
   if (NULL == pev) {
     return VSCP_ERROR_MEMORY;
   }
-  if (VSCP_ERROR_SUCCESS != (rv = vscp_frmw2_setup_event(pctx, pev, VSCP_MAX_DATA))) {
+  if (VSCP_ERROR_SUCCESS != (rv = vscp_frmw2_setup_event(pctx, pev, count + 4))) {
     vscp_fwhlp_deleteEvent(&pev);
     return rv;
   }
 
-  // Read the registers
-  for (uint32_t pos = startreg; pos < (startreg + count); pos++) {
-    if (VSCP_ERROR_SUCCESS != (rv = vscp_frmw2_read_reg(pctx, pos, &pev->pdata[pos - startreg + 4]))) {
-      vscp_fwhlp_deleteEvent(&pev);
-      return rv;
+  // A register that can not be read reads as zero, the others are still read
+  for (uint16_t i = 0; i < count; i++) {
+    if (VSCP_ERROR_SUCCESS != vscp_frmw2_read_reg(pctx, startreg + i, &pev->pdata[i + 4])) {
+      pev->pdata[i + 4] = 0;
     }
   }
 
   pev->vscp_class = VSCP_CLASS2_PROTOCOL;
   pev->vscp_type  = VSCP2_TYPE_PROTOCOL_READ_WRITE_RESPONSE;
-
-  // Data
-  pev->sizeData = count + 4;
-  pev->pdata[0] = (uint8_t) ((startreg >> 24) & 0xff);
-  pev->pdata[1] = (uint8_t) ((startreg >> 16) & 0xff);
-  pev->pdata[2] = (uint8_t) ((startreg >> 8) & 0xff);
-  pev->pdata[3] = (uint8_t) (startreg & 0xff);
+  pev->pdata[0]   = (uint8_t) ((startreg >> 24) & 0xff);
+  pev->pdata[1]   = (uint8_t) ((startreg >> 16) & 0xff);
+  pev->pdata[2]   = (uint8_t) ((startreg >> 8) & 0xff);
+  pev->pdata[3]   = (uint8_t) (startreg & 0xff);
 
   // Send event
   rv = pctx->ops->send_event(pctx, pev);
@@ -1587,16 +1570,26 @@ vscp_frmw2_vscp2_register_write(vscp_frmw2_firmware_context_t *pctx,
                                 uint16_t cnt,
                                 const uint8_t *const pdata)
 {
-  if (NULL == pctx) {
+  if ((NULL == pctx) || (NULL == pdata)) {
     return VSCP_ERROR_INVALID_POINTER;
   }
 
-  int rv;
+  if (0 == cnt) {
+    return VSCP_ERROR_PARAMETER;
+  }
 
-  for (uint32_t pos = startreg; pos < (startreg + cnt); pos++) {
-    if (VSCP_ERROR_SUCCESS != (rv = pctx->ops->write_reg(pctx, 0, pos, pdata[pos - startreg]))) {
-      return rv;
-    }
+  // Not past the last register
+  if ((uint32_t) (cnt - 1) > (0xffffffff - startreg)) {
+    cnt = (uint16_t) (0xffffffff - startreg + 1);
+  }
+
+  /*
+    Each register is written as a single register write (standard registers,
+    selected page, ...). A register that can not be written is skipped; the
+    response has the values read back so the client sees what was written.
+  */
+  for (uint16_t i = 0; i < cnt; i++) {
+    vscp_frmw2_write_reg(pctx, startreg + i, pdata[i]);
   }
 
   return vscp_frmw2_vscp2_register_read(pctx, startreg, cnt);
@@ -1634,6 +1627,20 @@ vscp_frmw2_read_reg(vscp_frmw2_firmware_context_t *pctx, uint32_t reg, uint8_t *
   }
 
   int rv;
+
+  // Level II standard registers below the Level I ones (0xffff0000-0xffffff7f)
+  if ((VSCP_LEVEL2 == pctx->level) && (reg >= VSCP2_STD_REGISTER_START) && (reg < (VSCP_STD_REGISTER_START + ADJSTDREG))) {
+    if (VSCP2_STD_REGISTER_MAX_FRAME_MSB == reg) {
+      *pval = (VSCP_MAX_DATA >> 8) & 0xff;
+    }
+    else if (VSCP2_STD_REGISTER_MAX_FRAME_LSB == reg) {
+      *pval = VSCP_MAX_DATA & 0xff;
+    }
+    else {
+      *pval = 0; // Reserved
+    }
+    return VSCP_ERROR_SUCCESS;
+  }
 
   if (reg < (VSCP_STD_REGISTER_START + ADJSTDREG)) {
     // User register
@@ -1748,6 +1755,11 @@ vscp_frmw2_write_reg(vscp_frmw2_firmware_context_t *pctx, uint32_t reg, uint8_t 
   }
 
   int rv = VSCP_ERROR_ERROR; // To handle non existent/read only registers
+
+  // Level II standard registers below the Level I ones are read only
+  if ((VSCP_LEVEL2 == pctx->level) && (reg >= VSCP2_STD_REGISTER_START) && (reg < (VSCP_STD_REGISTER_START + ADJSTDREG))) {
+    return VSCP_ERROR_READ_ONLY;
+  }
 
   if (reg < VSCP_STD_REGISTER_START + ADJSTDREG) {
     // User register - Let usr code handle. Pass the selected page, as reads do.

@@ -25,6 +25,9 @@ struct Frmw2StubState {
   int read_reg_calls;
   int write_reg_calls;
   uint16_t last_read_page;
+  bool read_value_is_reg;  // read_reg returns the low byte of the register
+  bool read_fail;          // read_reg fails for read_fail_reg
+  uint32_t read_fail_reg;
   uint16_t last_write_page;
   uint32_t last_write_reg;
   uint8_t last_write_val;
@@ -150,12 +153,16 @@ static int stub_get_ip_addr(vscp_frmw2_firmware_config_t* /*pcfg*/,
 
 static int stub_read_reg(vscp_frmw2_firmware_config_t* /*pcfg*/,
                          uint16_t page,
-                         uint32_t /*reg*/,
+                         uint32_t reg,
                          uint8_t* pval)
 {
   g_stub.read_reg_calls++;
   g_stub.last_read_page = page;
-  *pval = 0;
+  *pval = g_stub.read_value_is_reg ? static_cast<uint8_t>(reg & 0xff) : 0;
+  if (g_stub.read_fail && (reg == g_stub.read_fail_reg)) {
+    *pval = 0x77; // must not be sent
+    return VSCP_ERROR_PARAMETER;
+  }
   return VSCP_ERROR_SUCCESS;
 }
 
@@ -1221,4 +1228,232 @@ TEST(_vscp_frmw2, feed_dm_level2_device_with_level1_rows)
   ev.vscp_type = 6;
   ASSERT_EQ(VSCP_ERROR_SUCCESS, vscp_frmw2_feed_dm(&cfg, &ev));
   ASSERT_EQ(1, g_stub.dm_action_calls);
+}
+
+// ---------------------------------------------------------------------------
+// Level II register read/write (CLASS2.PROTOCOL)
+// ---------------------------------------------------------------------------
+
+namespace {
+
+// Level II node, active, stub cleared
+void init_level2_active(vscp_frmw2_firmware_config_t& cfg)
+{
+  init_config(cfg); // Level II
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, vscp_frmw2_init(&cfg));
+  reset_stub();
+  cfg.state = FRMW2_STATE_ACTIVE;
+}
+
+// CLASS2.PROTOCOL read: [GUID] start(4) count(2)
+int l2_read(vscp_frmw2_firmware_config_t& cfg, const uint8_t* guid, uint32_t start, uint16_t count,
+            uint16_t type = VSCP2_TYPE_PROTOCOL_READ_REGISTER)
+{
+  std::vector<uint8_t> d;
+  if (guid) {
+    d.assign(guid, guid + 16);
+  }
+  for (int i = 3; i >= 0; i--) {
+    d.push_back(static_cast<uint8_t>(start >> (8 * i)));
+  }
+  d.push_back(static_cast<uint8_t>(count >> 8));
+  d.push_back(static_cast<uint8_t>(count));
+  vscp_event_t ev;
+  std::memset(&ev, 0, sizeof(ev));
+  ev.vscp_class = VSCP_CLASS2_PROTOCOL;
+  ev.vscp_type  = type;
+  ev.sizeData   = static_cast<uint16_t>(d.size());
+  ev.pdata      = d.data();
+  return vscp_frmw2_handle_protocol_event(&cfg, &ev);
+}
+
+// CLASS2.PROTOCOL write: [GUID] start(4) data
+int l2_write(vscp_frmw2_firmware_config_t& cfg, const uint8_t* guid, uint32_t start, std::vector<uint8_t> data,
+             uint16_t type = VSCP2_TYPE_PROTOCOL_WRITE_REGISTER)
+{
+  std::vector<uint8_t> d;
+  if (guid) {
+    d.assign(guid, guid + 16);
+  }
+  for (int i = 3; i >= 0; i--) {
+    d.push_back(static_cast<uint8_t>(start >> (8 * i)));
+  }
+  d.insert(d.end(), data.begin(), data.end());
+  vscp_event_t ev;
+  std::memset(&ev, 0, sizeof(ev));
+  ev.vscp_class = VSCP_CLASS2_PROTOCOL;
+  ev.vscp_type  = type;
+  ev.sizeData   = static_cast<uint16_t>(d.size());
+  ev.pdata      = d.data();
+  return vscp_frmw2_handle_protocol_event(&cfg, &ev);
+}
+
+uint32_t response_start()
+{
+  const uint8_t* p = g_stub.last_sent_data;
+  return (uint32_t(p[0]) << 24) | (uint32_t(p[1]) << 16) | (uint32_t(p[2]) << 8) | p[3];
+}
+
+} // namespace
+
+TEST(_vscp_frmw2, level2_read_all_standard_registers)
+{
+  vscp_frmw2_firmware_config_t cfg;
+  init_level2_active(cfg);
+  cfg.firmware_major_version = 3;
+
+  // 0xffffff80 + 128 ends at the last register (the end used to wrap to 0)
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, l2_read(cfg, cfg.guid, 0xffffff80, 128));
+  ASSERT_EQ(1, g_stub.send_calls);
+  ASSERT_EQ(VSCP_CLASS2_PROTOCOL, g_stub.last_sent.vscp_class);
+  ASSERT_EQ(VSCP2_TYPE_PROTOCOL_READ_WRITE_RESPONSE, g_stub.last_sent.vscp_type);
+  ASSERT_EQ(4u + 128u, g_stub.last_sent.sizeData);
+  ASSERT_EQ(0xffffff80u, response_start());
+  ASSERT_EQ(0, std::memcmp(g_stub.last_sent.GUID, cfg.guid, 16));
+  const uint8_t* v = g_stub.last_sent_data + 4 - 0x80; // v[reg] for reg 0x80-0xff
+  EXPECT_EQ(FRMW2_MAJOR_VERSION, v[VSCP_STD_REGISTER_MAJOR_VERSION]);
+  EXPECT_EQ(3, v[VSCP_STD_REGISTER_FIRMWARE_MAJOR]);
+  EXPECT_EQ(0, std::memcmp(&v[VSCP_STD_REGISTER_GUID], cfg.guid, 16));
+}
+
+TEST(_vscp_frmw2, level2_read_count_is_kept_within_the_register_space)
+{
+  vscp_frmw2_firmware_config_t cfg;
+  init_level2_active(cfg);
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, l2_read(cfg, cfg.guid, 0xfffffff0, 100));
+  ASSERT_EQ(1, g_stub.send_calls);
+  ASSERT_EQ(4u + 16u, g_stub.last_sent.sizeData);
+
+  reset_stub();
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, l2_read(cfg, cfg.guid, 0, 600));
+  ASSERT_EQ(4u + 508u, g_stub.last_sent.sizeData);
+}
+
+TEST(_vscp_frmw2, level2_read_for_other_guid_ignored)
+{
+  vscp_frmw2_firmware_config_t cfg;
+  init_level2_active(cfg);
+  uint8_t other[16];
+  std::memcpy(other, cfg.guid, 16);
+  other[15] ^= 1;
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, l2_read(cfg, other, 0, 4));
+  ASSERT_EQ(0, g_stub.send_calls);
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, l2_write(cfg, other, 0, { 1 }));
+  ASSERT_EQ(0, g_stub.write_reg_calls);
+}
+
+TEST(_vscp_frmw2, level2_read_register_that_fails_reads_as_zero)
+{
+  vscp_frmw2_firmware_config_t cfg;
+  init_level2_active(cfg);
+  g_stub.read_value_is_reg = true;
+  g_stub.read_fail         = true;
+  g_stub.read_fail_reg     = 0x12;
+
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, l2_read(cfg, cfg.guid, 0x10, 4));
+  ASSERT_EQ(1, g_stub.send_calls);
+  ASSERT_EQ(8u, g_stub.last_sent.sizeData);
+  EXPECT_EQ(0x10, g_stub.last_sent_data[4]);
+  EXPECT_EQ(0x11, g_stub.last_sent_data[5]);
+  EXPECT_EQ(0x00, g_stub.last_sent_data[6]);
+  EXPECT_EQ(0x13, g_stub.last_sent_data[7]);
+}
+
+TEST(_vscp_frmw2, level2_read_short_or_zero_count_refused)
+{
+  vscp_frmw2_firmware_config_t cfg;
+  init_level2_active(cfg);
+  ASSERT_NE(VSCP_ERROR_SUCCESS, l2_read(cfg, cfg.guid, 0, 0));
+  ASSERT_EQ(0, g_stub.send_calls);
+
+  uint8_t buf[20] = { 0 }; // GUID and start, no count
+  std::memcpy(buf, cfg.guid, 16);
+  vscp_event_t ev;
+  std::memset(&ev, 0, sizeof(ev));
+  ev.vscp_class = VSCP_CLASS2_PROTOCOL;
+  ev.vscp_type  = VSCP2_TYPE_PROTOCOL_READ_REGISTER;
+  ev.sizeData   = sizeof(buf);
+  ev.pdata      = buf;
+  ASSERT_EQ(VSCP_ERROR_INVALID_FRAME, vscp_frmw2_handle_protocol_event(&cfg, &ev));
+  ASSERT_EQ(0, g_stub.send_calls);
+}
+
+TEST(_vscp_frmw2, level2_write_user_registers_and_read_back)
+{
+  vscp_frmw2_firmware_config_t cfg;
+  init_level2_active(cfg);
+  g_stub.read_value_is_reg = true;
+
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, l2_write(cfg, cfg.guid, 0x00012345, { 0xAA, 0xBB }));
+  ASSERT_EQ(2, g_stub.write_reg_calls);
+  ASSERT_EQ(0x00012346u, g_stub.last_write_reg);
+  ASSERT_EQ(0xBB, g_stub.last_write_val);
+  ASSERT_EQ(1, g_stub.send_calls);
+  ASSERT_EQ(VSCP2_TYPE_PROTOCOL_READ_WRITE_RESPONSE, g_stub.last_sent.vscp_type);
+  ASSERT_EQ(6u, g_stub.last_sent.sizeData);
+  ASSERT_EQ(0x00012345u, response_start());
+}
+
+TEST(_vscp_frmw2, level2_write_standard_registers)
+{
+  vscp_frmw2_firmware_config_t cfg;
+  init_level2_active(cfg);
+
+  // User id (0x84-0x88) is written by the firmware, not passed to the application
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, l2_write(cfg, cfg.guid, 0xffffff84, { 1, 2, 3, 4, 5 }));
+  ASSERT_EQ(0, g_stub.write_reg_calls);
+  for (int i = 0; i < 5; i++) {
+    EXPECT_EQ(i + 1, cfg.userId[i]) << i;
+  }
+  ASSERT_EQ(1, g_stub.send_calls);
+  ASSERT_EQ(9u, g_stub.last_sent.sizeData);
+  EXPECT_EQ(0, std::memcmp(&g_stub.last_sent_data[4], cfg.userId, 5));
+
+  // Page select
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, l2_write(cfg, cfg.guid, 0xffffff92, { 0x01, 0x02 }));
+  EXPECT_EQ(0x0102, cfg.page_select);
+}
+
+TEST(_vscp_frmw2, level2_direct_read_and_write)
+{
+  vscp_frmw2_firmware_config_t cfg;
+  init_level2_active(cfg);
+
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, l2_read(cfg, nullptr, 0xffffffd0, 16, VSCP2_TYPE_PROTOCOL_READ_REGISTER_DIRECT));
+  ASSERT_EQ(1, g_stub.send_calls);
+  ASSERT_EQ(20u, g_stub.last_sent.sizeData);
+  EXPECT_EQ(0, std::memcmp(&g_stub.last_sent_data[4], cfg.guid, 16));
+
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, l2_write(cfg, nullptr, 7, { 0x42 }, VSCP2_TYPE_PROTOCOL_WRITE_REGISTER_DIRECT));
+  ASSERT_EQ(1, g_stub.write_reg_calls);
+  ASSERT_EQ(7u, g_stub.last_write_reg);
+  ASSERT_EQ(0x42, g_stub.last_write_val);
+}
+
+TEST(_vscp_frmw2, level2_max_frame_size_register)
+{
+  vscp_frmw2_firmware_config_t cfg;
+  init_level2_active(cfg);
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, l2_read(cfg, cfg.guid, VSCP2_STD_REGISTER_MAX_FRAME_MSB, 3));
+  ASSERT_EQ(7u, g_stub.last_sent.sizeData);
+  EXPECT_EQ(0x02, g_stub.last_sent_data[4]); // 512
+  EXPECT_EQ(0x00, g_stub.last_sent_data[5]);
+  EXPECT_EQ(0x00, g_stub.last_sent_data[6]); // reserved
+  EXPECT_EQ(0, g_stub.read_reg_calls);       // not passed to the application
+  EXPECT_EQ(VSCP_ERROR_READ_ONLY, vscp_frmw2_write_reg(&cfg, VSCP2_STD_REGISTER_MAX_FRAME_LSB, 1));
+}
+
+TEST(_vscp_frmw2, level2_who_is_there_response_not_answered)
+{
+  vscp_frmw2_firmware_config_t cfg;
+  init_level2_active(cfg);
+  uint8_t buf[16 + 32] = { 0 };
+  vscp_event_t ev;
+  std::memset(&ev, 0, sizeof(ev));
+  ev.vscp_class = VSCP_CLASS2_PROTOCOL;
+  ev.vscp_type  = VSCP2_TYPE_PROTOCOL_WHO_IS_THERE_RESPONSE;
+  ev.sizeData   = sizeof(buf);
+  ev.pdata      = buf;
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, vscp_frmw2_handle_protocol_event(&cfg, &ev));
+  ASSERT_EQ(0, g_stub.send_calls);
 }

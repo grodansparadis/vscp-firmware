@@ -404,6 +404,14 @@ typedef struct vscp_frmw2_ops {
 #define ADJSTDREG ((VSCP_LEVEL1 == pctx->level) ? 0 : 0xffffff00)
 
 /*!
+  Level II standard registers (0xffff0000 - 0xffffffff). The Level I
+  standard registers are at the end (0xffffff80 - 0xffffffff).
+*/
+#define VSCP2_STD_REGISTER_START         0xffff0000
+#define VSCP2_STD_REGISTER_MAX_FRAME_MSB 0xffff0000 // Max frame size this node handles, MSB
+#define VSCP2_STD_REGISTER_MAX_FRAME_LSB 0xffff0001 // Max frame size this node handles, LSB
+
+/*!
   Adjusted data for offset
   vscp_event_t and vscp_event_ex_t versions
 */

@@ -249,6 +249,13 @@ Key points:
 - Extended page read/write supports larger access patterns.
 - `ops->stdreg_change` is called to persist changes to standard register-backed data.
 
+Level II register access (a Level II node, `level = VSCP_LEVEL2`):
+
+- The register space is 32 bits. User registers are below 0xffff0000 and are passed to `ops->read_reg` / `ops->write_reg` with the selected page (normally 0). The Level I standard registers are at 0xffffff80-0xffffffff, and 0xffff0000/0xffff0001 hold the largest frame the node handles (512, read only); the other registers from 0xffff0000 read as zero.
+- CLASS2.PROTOCOL Read Register (type 1) and Write Register (type 2) are answered only when the GUID in the event (data bytes 0-15) is the node's GUID. Read Register Direct (type 43) and Write Register Direct (type 44) have no GUID and are always answered.
+- A read answers with one Read Write Response (type 3): start register (4 bytes) and up to 508 values. A count past 0xffffffff is cut at the last register. A register that `ops->read_reg` can not read is sent as zero; the other registers are still read.
+- A write writes each register as a single register write (standard registers and page select included) and answers with the registers read back, so the client sees what was written.
+
 ---
 
 ## Decision Matrix Notes
