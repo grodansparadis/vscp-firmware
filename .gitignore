@@ -65,3 +65,6 @@ doxygen
 
 # Arduino library zip made by tools/arduino-sync-library.sh --zip
 arduino/VscpFirmware.zip
+
+# Codacy tooling
+.codacy/
