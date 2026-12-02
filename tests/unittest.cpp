@@ -4329,6 +4329,100 @@ TEST(_vscp_firmware_helper, vscp_fwhlp_parseStringToEvent_3)
   free(ev.pdata); // Allocated with malloc() by the parser
 }
 
+// Date and time fields with leading zeros ("08", "09") are decimal, not octal.
+// The microsecond time stamp is decimal too.
+TEST(_vscp_firmware_helper, vscp_fwhlp_parseStringToEvent_leading_zero_date)
+{
+  int rv;
+  vscp_event_t ev;
+  memset(&ev, 0, sizeof(ev));
+
+  rv = vscp_fwhlp_parseStringToEvent(&ev, "0,20,3,,2009-08-09T08:09:08,0100,-,1,2");
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, rv);
+  ASSERT_EQ(vscp_fwhlp_to_unix_ns(2009, 8, 9, 8, 9, 8, 100), ev.timestamp_ns);
+  ASSERT_EQ(2, ev.sizeData);
+  ASSERT_EQ(1, ev.pdata[0]);
+  ASSERT_EQ(2, ev.pdata[1]);
+  free(ev.pdata);
+}
+
+TEST(_vscp_firmware_helper, vscp_fwhlp_parseStringToEventEx_leading_zero_date)
+{
+  int rv;
+  vscp_event_ex_t ex;
+  memset(&ex, 0, sizeof(ex));
+
+  rv = vscp_fwhlp_parseStringToEventEx(&ex, "0,20,3,,2009-08-09T08:09:08,0100,-,1,2");
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, rv);
+  ASSERT_EQ(vscp_fwhlp_to_unix_ns(2009, 8, 9, 8, 9, 8, 100), ex.timestamp_ns);
+  ASSERT_EQ(2, ex.sizeData);
+  ASSERT_EQ(1, ex.data[0]);
+  ASSERT_EQ(2, ex.data[1]);
+}
+
+// A date may end with the UTC designator Z
+TEST(_vscp_firmware_helper, vscp_fwhlp_parseStringToEvent_date_z)
+{
+  vscp_event_t ev;
+  memset(&ev, 0, sizeof(ev));
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, vscp_fwhlp_parseStringToEvent(&ev, "0,20,3,,2026-12-02T09:08:07Z,5,-,7"));
+  ASSERT_EQ(vscp_fwhlp_to_unix_ns(2026, 12, 2, 9, 8, 7, 5), ev.timestamp_ns);
+  ASSERT_EQ(1, ev.sizeData);
+  ASSERT_EQ(7, ev.pdata[0]);
+  free(ev.pdata);
+
+  vscp_event_ex_t ex;
+  memset(&ex, 0, sizeof(ex));
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, vscp_fwhlp_parseStringToEventEx(&ex, "0,20,3,,2026-12-02T09:08:07Z,5,-,7"));
+  ASSERT_EQ(vscp_fwhlp_to_unix_ns(2026, 12, 2, 9, 8, 7, 5), ex.timestamp_ns);
+  ASSERT_EQ(1, ex.sizeData);
+}
+
+// An event without data may end after the GUID or with one trailing comma,
+// and gets no data byte either way
+TEST(_vscp_firmware_helper, vscp_fwhlp_parseStringToEvent_no_data)
+{
+  const char *lines[] = { "0,20,3,,,,00:01:02:03:04:05:06:07:08:09:0A:0B:0C:0D:0E:0F",
+                          "0,20,3,,,,00:01:02:03:04:05:06:07:08:09:0A:0B:0C:0D:0E:0F,",
+                          "0,20,3,,,,-",
+                          "0,20,3,,,,-,",
+                          "0,20,3,,,,-\r\n" };
+  for (size_t i = 0; i < sizeof(lines) / sizeof(lines[0]); i++) {
+    vscp_event_t ev;
+    memset(&ev, 0, sizeof(ev));
+    ASSERT_EQ(VSCP_ERROR_SUCCESS, vscp_fwhlp_parseStringToEvent(&ev, lines[i])) << lines[i];
+    ASSERT_EQ(0, ev.sizeData) << lines[i];
+    ASSERT_EQ(NULL, ev.pdata) << lines[i];
+
+    vscp_event_ex_t ex;
+    memset(&ex, 0, sizeof(ex));
+    ASSERT_EQ(VSCP_ERROR_SUCCESS, vscp_fwhlp_parseStringToEventEx(&ex, lines[i])) << lines[i];
+    ASSERT_EQ(0, ex.sizeData) << lines[i];
+  }
+}
+
+// Data: trailing comma and line end are ignored, bad items are rejected
+TEST(_vscp_firmware_helper, vscp_fwhlp_parseStringToEvent_data_items)
+{
+  vscp_event_t ev;
+  memset(&ev, 0, sizeof(ev));
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, vscp_fwhlp_parseStringToEvent(&ev, "0,20,3,,,,-,1, 0x44 ,35,\r\n"));
+  ASSERT_EQ(3, ev.sizeData);
+  ASSERT_EQ(1, ev.pdata[0]);
+  ASSERT_EQ(0x44, ev.pdata[1]);
+  ASSERT_EQ(35, ev.pdata[2]);
+  free(ev.pdata);
+
+  const char *bad[] = { "0,20,3,,,,-,1,,2", "0,20,3,,,,-,1,x", "0,20,3,,,,-,1;2", "0,20,3,,,,-x" };
+  for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+    memset(&ev, 0, sizeof(ev));
+    ASSERT_EQ(VSCP_ERROR_PARAMETER, vscp_fwhlp_parseStringToEvent(&ev, bad[i])) << bad[i];
+    vscp_event_ex_t ex;
+    memset(&ex, 0, sizeof(ex));
+    ASSERT_EQ(VSCP_ERROR_PARAMETER, vscp_fwhlp_parseStringToEventEx(&ex, bad[i])) << bad[i];
+  }
+}
+
 TEST(_vscp_firmware_helper, vscp_fwhlp_parseStringToEventEx_1)
 {
   int rv;
