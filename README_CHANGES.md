@@ -7,6 +7,8 @@ tagged, rename **Unreleased** to the version and date, and start a new
 
 ## Unreleased
 
+- helper: `vscp_fwhlp_getMeasurementSensorIndex()`, `_getMeasurementZone()` and `_getMeasurementSubZone()` for CLASS1.MEASUREZONE/SETVALUEZONE (and the Level II classes 577/597): the length check was reversed, so a valid event gave -1/0/0 and a short one was read past its data; the subzone was never read (always 0). The sensor index of CLASS2.LEVEL1.MEASUREMENT (522) with only the GUID is now -1 (it read past the data). Tests added (#20)
+
 ## v26.12.0 - 2026-12-01
 
 - level2, Level II register access (CLASS2.PROTOCOL): Read/Write Register were answered for any GUID, now only for the node's GUID; reading the Level I standard registers (0xffffff80 + 128) answered nothing because the end address wrapped to 0; a read stopped at the first register the application could not read (it now reads as zero); a write went straight to the application, so standard registers (user id, page select, ...) could not be written; Read/Write Register Direct (types 43/44) and the max frame size registers (0xffff0000/1) added; Who is there response (type 32) was answered, so two nodes answered each other forever. Tests added

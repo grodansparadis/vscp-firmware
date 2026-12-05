@@ -4246,6 +4246,94 @@ TEST(_vscp_firmware_helper, vscp_fwhlp_getMeasurementWithZoneAsString)
   ASSERT_EQ(0, rv);
 }
 
+TEST(_vscp_firmware_helper, vscp_fwhlp_getMeasurementIndexZoneSubZone_zone_classes)
+{
+  vscp_event_t ev;
+  memset(&ev, 0, sizeof(ev));
+
+  // Index 1, zone 2, subzone 3, data coding integer, value 10
+  uint8_t payload[] = { 0x01, 0x02, 0x03, 0x60, 0x0a };
+  ev.sizeData       = sizeof(payload);
+  ev.pdata          = payload;
+
+  const uint16_t classes[] = { VSCP_CLASS1_MEASUREZONE, VSCP_CLASS1_SETVALUEZONE };
+  for (uint16_t cls : classes) {
+    ev.vscp_class = cls;
+    ASSERT_EQ(1, vscp_fwhlp_getMeasurementSensorIndex(&ev));
+    ASSERT_EQ(2, vscp_fwhlp_getMeasurementZone(&ev));
+    ASSERT_EQ(3, vscp_fwhlp_getMeasurementSubZone(&ev));
+  }
+
+  // Too short: no subzone
+  ev.vscp_class = VSCP_CLASS1_MEASUREZONE;
+  ev.sizeData   = 2;
+  ASSERT_EQ(-1, vscp_fwhlp_getMeasurementSensorIndex(&ev));
+  ASSERT_EQ(0, vscp_fwhlp_getMeasurementZone(&ev));
+  ASSERT_EQ(0, vscp_fwhlp_getMeasurementSubZone(&ev));
+}
+
+TEST(_vscp_firmware_helper, vscp_fwhlp_getMeasurementIndexZoneSubZone_level2_zone_classes)
+{
+  vscp_event_t ev;
+  memset(&ev, 0, sizeof(ev));
+
+  // Level I event over Level II: GUID (16 bytes) in front of the data
+  uint8_t payload[16 + 5];
+  memset(payload, 0xff, 16);
+  payload[16] = 0x04; // Index
+  payload[17] = 0x05; // Zone
+  payload[18] = 0x06; // Subzone
+  payload[19] = 0x60;
+  payload[20] = 0x0a;
+  ev.sizeData = sizeof(payload);
+  ev.pdata    = payload;
+
+  const uint16_t classes[] = { VSCP_CLASS2_LEVEL1_MEASUREZONE, VSCP_CLASS2_LEVEL1_SETVALUEZONE };
+  for (uint16_t cls : classes) {
+    ev.vscp_class = cls;
+    ASSERT_EQ(4, vscp_fwhlp_getMeasurementSensorIndex(&ev));
+    ASSERT_EQ(5, vscp_fwhlp_getMeasurementZone(&ev));
+    ASSERT_EQ(6, vscp_fwhlp_getMeasurementSubZone(&ev));
+  }
+
+  // GUID and two data bytes only
+  ev.vscp_class = VSCP_CLASS2_LEVEL1_MEASUREZONE;
+  ev.sizeData   = 18;
+  ASSERT_EQ(-1, vscp_fwhlp_getMeasurementSensorIndex(&ev));
+  ASSERT_EQ(0, vscp_fwhlp_getMeasurementZone(&ev));
+  ASSERT_EQ(0, vscp_fwhlp_getMeasurementSubZone(&ev));
+}
+
+TEST(_vscp_firmware_helper, vscp_fwhlp_getMeasurementSensorIndex_measurement)
+{
+  vscp_event_t ev;
+  memset(&ev, 0, sizeof(ev));
+
+  // Data coding: normalized integer, unit 1, sensor index 5
+  uint8_t payload[16 + 4];
+  memset(payload, 0xff, 16);
+  payload[16] = 0x8d;
+  payload[17] = 0x82;
+  payload[18] = 0x08;
+  payload[19] = 0x66;
+
+  ev.vscp_class = VSCP_CLASS1_MEASUREMENT;
+  ev.sizeData   = 4;
+  ev.pdata      = payload + 16;
+  ASSERT_EQ(5, vscp_fwhlp_getMeasurementSensorIndex(&ev));
+  ASSERT_EQ(0, vscp_fwhlp_getMeasurementZone(&ev));
+  ASSERT_EQ(0, vscp_fwhlp_getMeasurementSubZone(&ev));
+
+  ev.vscp_class = VSCP_CLASS2_LEVEL1_MEASUREMENT;
+  ev.sizeData   = sizeof(payload);
+  ev.pdata      = payload;
+  ASSERT_EQ(5, vscp_fwhlp_getMeasurementSensorIndex(&ev));
+
+  // GUID only: no data coding byte
+  ev.sizeData = 16;
+  ASSERT_EQ(-1, vscp_fwhlp_getMeasurementSensorIndex(&ev));
+}
+
 TEST(_vscp_firmware_helper, vscp_fwhlp_parseStringToEvent_1)
 {
   int rv;
