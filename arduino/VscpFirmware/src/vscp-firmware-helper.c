@@ -6466,13 +6466,19 @@ vscp_fwhlp_getMeasurementSensorIndex(const vscp_event_t *pEvent)
   if ((VSCP_CLASS1_MEASUREMENT == pEvent->vscp_class) || (VSCP_CLASS1_DATA == pEvent->vscp_class) ||
       (VSCP_CLASS2_LEVEL1_MEASUREMENT == pEvent->vscp_class)) {
 
+    // The data coding byte must be there (after the GUID for class 522)
+    if (pEvent->sizeData < (offset + 1)) {
+      return -1;
+    }
+
     return VSCP_DATACODING_INDEX(pEvent->pdata[offset + 0]);
   }
   else if ((VSCP_CLASS1_MEASUREZONE == pEvent->vscp_class) || (VSCP_CLASS2_LEVEL1_MEASUREZONE == pEvent->vscp_class) ||
            (VSCP_CLASS1_SETVALUEZONE == pEvent->vscp_class) ||
            (VSCP_CLASS2_LEVEL1_SETVALUEZONE == pEvent->vscp_class)) {
 
-    if ((NULL == pEvent->pdata) || (pEvent->sizeData >= (offset + 3))) {
+    // Index, zone and subzone must be there
+    if ((NULL == pEvent->pdata) || (pEvent->sizeData < (offset + 3))) {
       return -1;
     }
 
@@ -6537,7 +6543,8 @@ vscp_fwhlp_getMeasurementZone(const vscp_event_t *pEvent)
            (VSCP_CLASS1_SETVALUEZONE == pEvent->vscp_class) ||
            (VSCP_CLASS2_LEVEL1_SETVALUEZONE == pEvent->vscp_class)) {
 
-    if ((NULL == pEvent->pdata) || (pEvent->sizeData >= (offset + 3))) {
+    // Index, zone and subzone must be there
+    if ((NULL == pEvent->pdata) || (pEvent->sizeData < (offset + 3))) {
       return 0;
     }
 
@@ -6594,15 +6601,20 @@ vscp_fwhlp_getMeasurementSubZone(const vscp_event_t *pEvent)
   }
 
   if ((VSCP_CLASS1_MEASUREMENT == pEvent->vscp_class) || (VSCP_CLASS1_DATA == pEvent->vscp_class) ||
-      (VSCP_CLASS2_LEVEL1_MEASUREMENT == pEvent->vscp_class) || (VSCP_CLASS1_MEASUREZONE == pEvent->vscp_class) ||
-      (VSCP_CLASS2_LEVEL1_MEASUREZONE == pEvent->vscp_class) || (VSCP_CLASS1_SETVALUEZONE == pEvent->vscp_class) ||
-      (VSCP_CLASS2_LEVEL1_SETVALUEZONE == pEvent->vscp_class)) {
+      (VSCP_CLASS2_LEVEL1_MEASUREMENT == pEvent->vscp_class)) {
 
-    if ((NULL == pEvent->pdata) || (pEvent->sizeData >= (offset + 1))) {
+    return 0; // Always zero
+  }
+  else if ((VSCP_CLASS1_MEASUREZONE == pEvent->vscp_class) || (VSCP_CLASS2_LEVEL1_MEASUREZONE == pEvent->vscp_class) ||
+           (VSCP_CLASS1_SETVALUEZONE == pEvent->vscp_class) ||
+           (VSCP_CLASS2_LEVEL1_SETVALUEZONE == pEvent->vscp_class)) {
+
+    // Index, zone and subzone must be there
+    if ((NULL == pEvent->pdata) || (pEvent->sizeData < (offset + 3))) {
       return 0;
     }
 
-    return 0; // Always zero
+    return pEvent->pdata[offset + 2];
   }
   else if ((VSCP_CLASS1_MEASUREMENT32 == pEvent->vscp_class) ||
            (VSCP_CLASS2_LEVEL1_MEASUREMENT32 == pEvent->vscp_class)) {
