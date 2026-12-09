@@ -87,6 +87,7 @@ add_executable(vscp_firmware_tests
     vscp-rs485-unittest.cpp
     vscp-ws1-unittest.cpp
     vscp-ws2-unittest.cpp
+    vscp-can4vscp-adapter-unittest.cpp
     ${PROJECT_SOURCE_DIR}/../src/vscp-firmware-helper.c
     ${PROJECT_SOURCE_DIR}/../src/vscp-firmware-helper.h
     ${PROJECT_SOURCE_DIR}/../src/vscp-guid-parser.c
@@ -102,6 +103,7 @@ add_executable(vscp_firmware_tests
     ${PROJECT_SOURCE_DIR}/../src/vscp-binary-protocol.c
     ${PROJECT_SOURCE_DIR}/../src/vscp-ws1-protocol.c
     ${PROJECT_SOURCE_DIR}/../src/vscp-ws2-protocol.c
+    ${PROJECT_SOURCE_DIR}/../src/vscp-can4vscp-adapter.c
     ${cjson_SOURCE_DIR}/cJSON.c
     )
 
