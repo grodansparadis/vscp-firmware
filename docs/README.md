@@ -12,6 +12,7 @@ The documentation is [here](https://grodansparadis.github.io/vscp-doc-firmware/#
 - **A Level II node** (TCP/IP, UDP, MQTT, ...): [vscp-firmware-level2](vscp-firmware-level2.md), plus [vscp-link-protocol](vscp-link-protocol.md) for a VSCP link protocol (TCP/IP) server and [vscp-firmware-helper](vscp-firmware-helper.md) for events, frames, JSON and GUIDs
 - **Porting to a new platform**: [vscp-firmware-porting-checklist.md](examples/vscp-firmware-porting-checklist.md) and [vscp-link-protocol-callback-checklist.md](examples/vscp-link-protocol-callback-checklist.md)
 - **An Arduino**: [vscp-arduino](vscp-arduino.md)
+- **A serial CAN adapter** for the vscpl1drv-can4vscp driver: [vscp-can4vscp-adapter](vscp-can4vscp-adapter.md)
 
 Complete nodes to copy from (the Blinky demo):
 
@@ -28,6 +29,7 @@ Complete nodes to copy from (the Blinky demo):
 - [vscp-firmware-level2](vscp-firmware-level2.md)
 - [vscp-link-protocol](vscp-link-protocol.md)
 - [vscp-serial](vscp-serial.md)
+- [vscp-can4vscp-adapter](vscp-can4vscp-adapter.md) - adapter side of the CAN4VSCP serial protocol (serial CAN adapters such as the Frankfurt RS-232)
 - [vscp-rs485-rs422](vscp-rs485-rs422.md)
 - [vscp-bootloader](vscp-bootloader.md)
 - [vscp-bootloader-host-sequence](vscp-bootloader-host-sequence.md)
@@ -46,6 +48,7 @@ Examples:
 
 ## Recent updates
 
+- 2026-12-09: new [vscp-can4vscp-adapter](vscp-can4vscp-adapter.md) module, the microcontroller end of the CAN4VSCP serial protocol, with the protocol description.
 - 2026-11-20: [vscp-firmware-level2](vscp-firmware-level2.md) uses the current context field names, describes the Level I/Level II decision matrix rows (`bDmLevel1Rows`), `vscp_frmw2_setup_event()` and who frees events. [vscp-link-protocol](vscp-link-protocol.md) describes `vscp_link_parser()` as it is (one line per call), the `ops` callbacks and event ownership. [vscp-fifo](vscp-fifo.md): `vscp_fifo_clear()` deletes the queued events.
 - Added `vscp_fwhlp_parseStringValue` behavior notes in [vscp-firmware-helper](vscp-firmware-helper.md), including base-prefix handling (`0x`, `0`, `0b`) and `endptr` token parsing semantics.
 

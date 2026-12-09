@@ -7,6 +7,7 @@ tagged, rename **Unreleased** to the version and date, and start a new
 
 ## Unreleased
 
+- New module `vscp-can4vscp-adapter` (src/vscp-can4vscp-adapter.c/.h): the adapter (microcontroller) end of the CAN4VSCP serial protocol used by the vscpl1drv-can4vscp driver. Decodes host frames, carries out commands and configuration, passes CAN frames both ways (multi frames and timestamps), all hardware access through callbacks. Never transmits when the CAN interface is closed or listen only. Builds with XC8 v4 for PIC18. Tests and docs/vscp-can4vscp-adapter.md added
 - helper: `vscp_fwhlp_getMeasurementSensorIndex()`, `_getMeasurementZone()` and `_getMeasurementSubZone()` for CLASS1.MEASUREZONE/SETVALUEZONE (and the Level II classes 577/597): the length check was reversed, so a valid event gave -1/0/0 and a short one was read past its data; the subzone was never read (always 0). The sensor index of CLASS2.LEVEL1.MEASUREMENT (522) with only the GUID is now -1 (it read past the data). Tests added (#20)
 
 ## v26.12.0 - 2026-12-01

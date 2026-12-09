@@ -36,6 +36,7 @@ Local module documentation for the AES module is available in [docs/vscp-aes.md]
 Local module documentation for the Level II firmware framework is available in [docs/vscp-firmware-level2.md](docs/vscp-firmware-level2.md).
 Local module documentation for the VSCP link protocol is available in [docs/vscp-link-protocol.md](docs/vscp-link-protocol.md).
 Local module documentation for serial protocol definitions is available in [docs/vscp-serial.md](docs/vscp-serial.md).
+Local module documentation for the adapter side of the CAN4VSCP serial protocol is available in [docs/vscp-can4vscp-adapter.md](docs/vscp-can4vscp-adapter.md).
 Local module documentation for the bootloader is available in [docs/vscp-bootloader.md](docs/vscp-bootloader.md).
 Host-side firmware update flow for bootloader integration is available in [docs/vscp-bootloader-host-sequence.md](docs/vscp-bootloader-host-sequence.md).
 Reusable VSCP link protocol callback bring-up checklist is available in [docs/examples/vscp-link-protocol-callback-checklist.md](docs/examples/vscp-link-protocol-callback-checklist.md).
