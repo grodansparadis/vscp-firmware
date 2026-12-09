@@ -299,10 +299,15 @@ handleConfigure(vscp_can4vscp_adapter_t *pctx, uint8_t seq, uint8_t size)
 
     case VSCP_CAN4VSCP_CONFIG_BAUDRATE:
       if ((2 == size) && (p[1] < VSCP_CAN4VSCP_BAUDRATE_MAX) && (NULL != pcb->serial_set_baudrate)) {
-        /* The ACK goes out at the old rate, then the rate is changed */
+        /*
+          The ACK goes out at the old rate, then the rate is changed. If
+          the ACK could not be written the host stays at the old rate, so
+          the adapter does too.
+        */
         uint8_t code = p[1];
-        sendEmpty(pctx, VSCP_SERIAL_DRIVER_FRAME_TYPE_ACK, seq);
-        pcb->serial_set_baudrate(pctx->pdata, code);
+        if (VSCP_CAN4VSCP_ADAPTER_OK == sendEmpty(pctx, VSCP_SERIAL_DRIVER_FRAME_TYPE_ACK, seq)) {
+          pcb->serial_set_baudrate(pctx->pdata, code);
+        }
         return;
       }
       break;
@@ -597,9 +602,12 @@ vscp_can4vscp_adapter_forward_can(vscp_can4vscp_adapter_t *pctx)
     return 0;
   }
 
-  pctx->cntCanRx += count;
-  sendCanBuffer(pctx, count, len);
+  if (VSCP_CAN4VSCP_ADAPTER_OK != sendCanBuffer(pctx, count, len)) {
+    pctx->cntCanRxLost += count;
+    return 0;
+  }
 
+  pctx->cntCanRx += count;
   return count;
 }
 
@@ -613,9 +621,13 @@ vscp_can4vscp_adapter_send_can(vscp_can4vscp_adapter_t *pctx, uint32_t id, uint8
   }
 
   len = putCanFrame(pctx, pctx->txbuf, id, dlc, data);
-  pctx->cntCanRx++;
+  if (VSCP_CAN4VSCP_ADAPTER_OK != sendCanBuffer(pctx, 1, len)) {
+    pctx->cntCanRxLost++;
+    return VSCP_CAN4VSCP_ADAPTER_ERROR;
+  }
 
-  return sendCanBuffer(pctx, 1, len);
+  pctx->cntCanRx++;
+  return VSCP_CAN4VSCP_ADAPTER_OK;
 }
 
 int

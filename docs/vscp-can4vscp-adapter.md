@@ -150,8 +150,13 @@ path (the module includes `vscp-serial.h`).
 
 ### Configuration
 
-Two defines can be set before the header is included (or on the compiler
-command line):
+Two defines can be changed. They set the size and layout of the context
+structure, so every file that includes `vscp-can4vscp-adapter.h`,
+`vscp-can4vscp-adapter.c` included, must see the same values. Set them
+for the whole project, on the compiler command line (`-D...`) or in the
+project settings, never with a `#define` in front of one `#include`: the
+module would then be compiled with the defaults while the application
+uses another layout, and `init` would write outside the context.
 
 | Define | Default | Meaning |
 |---|---|---|
@@ -168,7 +173,7 @@ Fill in a `vscp_can4vscp_adapter_callbacks_t`. Every callback gets the
 |---|---|---|
 | `serial_read` | no | Read one received byte without waiting; return 1 if there was one. Leave NULL to give bytes with `vscp_can4vscp_adapter_rx_byte` instead |
 | `serial_write` | yes | Write one byte (may wait for the transmitter, never for the host) |
-| `serial_set_baudrate` | no | Change the baud rate. Called after the ACK was written: wait until the last bit has left the UART before switching. NULL: baud rate requests are NACKed |
+| `serial_set_baudrate` | no | Change the baud rate. Called only after the ACK was written successfully: wait until the last bit has left the UART before switching. NULL: baud rate requests are NACKed |
 | `can_send` | yes | Queue a CAN frame (extended id) for transmission. Only called in OPEN and LOOPBACK mode |
 | `can_receive` | yes | Get a received CAN frame without waiting; return 1 if there was one |
 | `can_set_mode` | yes | Put the CAN controller in OPEN, LISTEN (listen only), LOOPBACK or CLOSE mode |
@@ -191,8 +196,9 @@ Fill in a `vscp_can4vscp_adapter_callbacks_t`. Every callback gets the
 | `vscp_can4vscp_adapter_crc` | The protocol CRC-8 |
 
 The context also holds statistics the application can read: `cntFrames`,
-`cntCrcErrors`, `cntFramingErrors`, `cntCanTx`, `cntCanTxFailed` and
-`cntCanRx`.
+`cntCrcErrors`, `cntFramingErrors`, `cntCanTx`, `cntCanTxFailed`,
+`cntCanRx` and `cntCanRxLost` (frames from the bus that could not be
+written to the host because `serial_write` failed).
 
 ### Safety
 

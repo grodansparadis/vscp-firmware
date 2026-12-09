@@ -312,7 +312,7 @@ protected:
 
   void open() { request(VSCP_SERIAL_DRIVER_FRAME_TYPE_COMMAND, 0, { VSCP_CAN4VSCP_COMMAND_OPEN }); }
 
-  void queueCan(uint32_t id, std::vector<uint8_t> data)
+  void queueCan(uint32_t id, const std::vector<uint8_t> &data)
   {
     CanFrame f;
     memset(&f, 0, sizeof(f));
@@ -696,6 +696,14 @@ TEST_F(Can4vscpAdapter, ConfigBaudrateAcksBeforeChange)
   expectAck(frames[0], 1);
 }
 
+TEST_F(Can4vscpAdapter, ConfigBaudrateKeptIfAckFails)
+{
+  // The host never sees the ACK and stays at the old rate, so must we
+  mock.writeFailAfter = 3;
+  EXPECT_EQ(1, feed(hostFrame(VSCP_SERIAL_DRIVER_FRAME_TYPE_CONFIGURE, 1, { VSCP_CAN4VSCP_CONFIG_BAUDRATE, VSCP_CAN4VSCP_BAUDRATE_460800 })));
+  EXPECT_TRUE(mock.baudrates.empty());
+}
+
 TEST_F(Can4vscpAdapter, ConfigBaudrateErrors)
 {
   expectAck(request(VSCP_SERIAL_DRIVER_FRAME_TYPE_CONFIGURE, 1, { VSCP_CAN4VSCP_CONFIG_BAUDRATE, VSCP_CAN4VSCP_BAUDRATE_MAX }),
@@ -803,6 +811,33 @@ TEST_F(Can4vscpAdapter, ForwardMultiFramesWithTimestampHonoursHostLimit)
   frames = output();
   ASSERT_EQ(1u, frames.size());
   EXPECT_EQ(VSCP_SERIAL_DRIVER_FRAME_TYPE_CANAL_TIMESTAMP, frames[0].type);
+}
+
+TEST_F(Can4vscpAdapter, ForwardWriteFailureLosesFrames)
+{
+  queueCan(1, { 1 });
+  mock.writeFailAfter = 5;
+  EXPECT_EQ(0, vscp_can4vscp_adapter_forward_can(&ctx));
+  EXPECT_EQ(0u, ctx.cntCanRx);
+  EXPECT_EQ(1u, ctx.cntCanRxLost);
+  EXPECT_TRUE(mock.canIn.empty()); // Taken from the queue, and lost
+
+  // Once serial_write works again frames get through
+  mock.serialOut.clear();
+  mock.writeFailAfter = -1;
+  queueCan(2, {});
+  EXPECT_EQ(1, vscp_can4vscp_adapter_forward_can(&ctx));
+  EXPECT_EQ(1u, ctx.cntCanRx);
+  EXPECT_EQ(1u, ctx.cntCanRxLost);
+}
+
+TEST_F(Can4vscpAdapter, SendCanPushWriteFailure)
+{
+  const uint8_t data[] = { 1 };
+  mock.writeFailAfter = 0;
+  EXPECT_EQ(VSCP_CAN4VSCP_ADAPTER_ERROR, vscp_can4vscp_adapter_send_can(&ctx, 1, 1, data));
+  EXPECT_EQ(0u, ctx.cntCanRx);
+  EXPECT_EQ(1u, ctx.cntCanRxLost);
 }
 
 TEST_F(Can4vscpAdapter, SendCanPush)

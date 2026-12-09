@@ -54,6 +54,13 @@
 /* ------------------------------------------------------------------------ */
 
 /*
+  Both settings change the size and layout of vscp_can4vscp_adapter_t.
+  Every file that includes this header, vscp-can4vscp-adapter.c too, must
+  see the same values, so set them for the whole project (compiler command
+  line or project settings), not in front of one #include.
+*/
+
+/*
   Size of the receive buffer for one destuffed frame from the host (header,
   payload and CRC). The largest frame a host sends is a CAN frame with
   eight data bytes (18 bytes); the default leaves room for future commands.
@@ -322,6 +329,7 @@ typedef struct vscp_can4vscp_adapter {
   uint32_t cntCanTx;         /* CAN frames sent for the host */
   uint32_t cntCanTxFailed;   /* CAN frames that could not be sent */
   uint32_t cntCanRx;         /* CAN frames forwarded to the host */
+  uint32_t cntCanRxLost;     /* CAN frames lost because serial_write failed */
 
 } vscp_can4vscp_adapter_t;
 
@@ -371,13 +379,15 @@ int
 vscp_can4vscp_adapter_rx_byte(vscp_can4vscp_adapter_t *pctx, uint8_t c);
 
 /*!
-  Forward received CAN frames to the host. Gets one frame with
-  can_receive and, if the host accepts multi frames, up to
-  VSCP_CAN4VSCP_ADAPTER_MAX_CANAL_FRAMES more, and sends them in one
-  frame. vscp_can4vscp_adapter_process calls this.
+  Forward received CAN frames to the host. Gets frames with can_receive,
+  up to the smaller of VSCP_CAN4VSCP_ADAPTER_MAX_CANAL_FRAMES and the
+  host's limit, and sends them in one frame.
+  vscp_can4vscp_adapter_process calls this.
 
   @param pctx Context.
-  @return Number of CAN frames sent to the host.
+  @return Number of CAN frames sent to the host. Zero if there were none,
+    or if serial_write failed: the frames are then lost and counted in
+    cntCanRxLost.
 */
 int
 vscp_can4vscp_adapter_forward_can(vscp_can4vscp_adapter_t *pctx);
@@ -392,7 +402,7 @@ vscp_can4vscp_adapter_forward_can(vscp_can4vscp_adapter_t *pctx);
   @param dlc Number of data bytes (0-8).
   @param data Data, can be NULL if dlc is zero.
   @return VSCP_CAN4VSCP_ADAPTER_OK, or an error if the arguments are bad
-    or serial_write failed.
+    or serial_write failed (the frame is then counted in cntCanRxLost).
 */
 int
 vscp_can4vscp_adapter_send_can(vscp_can4vscp_adapter_t *pctx, uint32_t id, uint8_t dlc, const uint8_t *data);
