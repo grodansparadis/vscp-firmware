@@ -7,6 +7,9 @@ tagged, rename **Unreleased** to the version and date, and start a new
 
 ## Unreleased
 
+## v26.12.6 - 2026-12-15
+
+- aes: `getRandomIV()` always returned 0 on ESP32 (ESP-IDF has no `/dev/urandom`), so every encryption that left the IV to the library failed: `vscp_fwhlp_encryptFrame()` with a NULL IV (PSA and AES backends), the authenticated frames (`vscp_fwhlp_encryptFrameV1()`, `vscp_fwhlp_encodeAuthenticatedFrame()`) and the binary protocol's authenticated frames. It now uses the hardware RNG (`esp_fill_random()`) when `ESP_PLATFORM` is defined, and returns 0 for a NULL buffer. Tests added
 - New module `vscp-can4vscp-adapter` (src/vscp-can4vscp-adapter.c/.h): the adapter (microcontroller) end of the CAN4VSCP serial protocol used by the vscpl1drv-can4vscp driver. Decodes host frames, carries out commands and configuration, passes CAN frames both ways (multi frames and timestamps), all hardware access through callbacks. Never transmits when the CAN interface is closed or listen only. Builds with XC8 v4 for PIC18. Tests and docs/vscp-can4vscp-adapter.md added
 - helper: `vscp_fwhlp_getMeasurementSensorIndex()`, `_getMeasurementZone()` and `_getMeasurementSubZone()` for CLASS1.MEASUREZONE/SETVALUEZONE (and the Level II classes 577/597): the length check was reversed, so a valid event gave -1/0/0 and a short one was read past its data; the subzone was never read (always 0). The sensor index of CLASS2.LEVEL1.MEASUREMENT (522) with only the GUID is now -1 (it read past the data). Tests added (#20)
 
