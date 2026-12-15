@@ -1457,3 +1457,108 @@ TEST(_vscp_frmw2, level2_who_is_there_response_not_answered)
   ASSERT_EQ(VSCP_ERROR_SUCCESS, vscp_frmw2_handle_protocol_event(&cfg, &ev));
   ASSERT_EQ(0, g_stub.send_calls);
 }
+
+// ---------------------------------------------------------------------------
+// Proxy events: CLASS2_LEVEL1_PROTOCOL (512) is the Level I event with the
+// interface GUID in front of the data
+// ---------------------------------------------------------------------------
+
+namespace {
+
+// Extended page read of count registers from offset, as a proxy event
+std::vector<uint8_t> proxy_ext_page_read(uint8_t nickname, uint8_t offset, uint8_t count)
+{
+  std::vector<uint8_t> buf(16, 0xEE); // interface GUID
+  for (uint8_t b : { nickname, (uint8_t) 0, (uint8_t) 0, offset, count }) {
+    buf.push_back(b);
+  }
+  return buf;
+}
+
+} // namespace
+
+TEST(_vscp_frmw2, proxy_extended_page_read_answered)
+{
+  vscp_frmw2_firmware_config_t cfg;
+  init_level1_active(cfg, 0x07);
+  g_stub.ts_step = 10; // the response path busy-waits 100 us on get_timestamp()
+  g_stub.read_value_is_reg = true;
+
+  std::vector<uint8_t> buf = proxy_ext_page_read(0x07, 0x10, 2);
+  vscp_event_t ev = make_event(VSCP_CLASS2_LEVEL1_PROTOCOL, VSCP_TYPE_PROTOCOL_EXTENDED_PAGE_READ, buf.data(), (uint16_t) buf.size());
+
+  // Through work() and called directly
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, vscp_frmw2_work(&cfg, &ev));
+  ASSERT_EQ(1, g_stub.send_calls);
+  EXPECT_EQ(VSCP_CLASS1_PROTOCOL, g_stub.last_sent.vscp_class);
+  EXPECT_EQ(VSCP_TYPE_PROTOCOL_EXTENDED_PAGE_RESPONSE, g_stub.last_sent.vscp_type);
+  ASSERT_EQ(6u, g_stub.last_sent.sizeData);
+  EXPECT_EQ(0x10, g_stub.last_sent_data[3]); // first register
+  EXPECT_EQ(0x10, g_stub.last_sent_data[4]);
+  EXPECT_EQ(0x11, g_stub.last_sent_data[5]);
+
+  reset_stub();
+  g_stub.ts_step = 10;
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, vscp_frmw2_handle_protocol_event(&cfg, &ev));
+  ASSERT_EQ(1, g_stub.send_calls);
+}
+
+TEST(_vscp_frmw2, proxy_read_register_on_level2_node_answered)
+{
+  // A Level II node (nickname 0x22 here) answers Level I requests too
+  vscp_frmw2_firmware_config_t cfg;
+  init_level2_active(cfg);
+  g_stub.ts_step = 10;
+  std::vector<uint8_t> buf(16, 0xEE);
+  buf.push_back((uint8_t) cfg.nickname);
+  buf.push_back(0x05);
+  vscp_event_t ev = make_event(VSCP_CLASS2_LEVEL1_PROTOCOL, VSCP_TYPE_PROTOCOL_READ_REGISTER, buf.data(), (uint16_t) buf.size());
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, vscp_frmw2_work(&cfg, &ev));
+  ASSERT_EQ(1, g_stub.send_calls);
+  EXPECT_EQ(VSCP_TYPE_PROTOCOL_RW_RESPONSE, g_stub.last_sent.vscp_type);
+  EXPECT_EQ(0x05, g_stub.last_sent_data[0]);
+}
+
+TEST(_vscp_frmw2, proxy_for_other_nickname_ignored)
+{
+  vscp_frmw2_firmware_config_t cfg;
+  init_level1_active(cfg, 0x07);
+  g_stub.ts_step = 10; // the response path busy-waits 100 us on get_timestamp()
+  std::vector<uint8_t> buf = proxy_ext_page_read(0x08, 0x10, 2);
+  vscp_event_t ev = make_event(VSCP_CLASS2_LEVEL1_PROTOCOL, VSCP_TYPE_PROTOCOL_EXTENDED_PAGE_READ, buf.data(), (uint16_t) buf.size());
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, vscp_frmw2_work(&cfg, &ev));
+  ASSERT_EQ(0, g_stub.send_calls);
+}
+
+TEST(_vscp_frmw2, proxy_too_short_for_interface_guid_ignored)
+{
+  vscp_frmw2_firmware_config_t cfg;
+  init_level1_active(cfg, 0x07);
+  g_stub.ts_step = 10; // the response path busy-waits 100 us on get_timestamp()
+  // Would be a valid Level I extended page read without the 512
+  uint8_t buf[5] = { 0x07, 0, 0, 0x10, 1 };
+  vscp_event_t ev = make_event(VSCP_CLASS2_LEVEL1_PROTOCOL, VSCP_TYPE_PROTOCOL_EXTENDED_PAGE_READ, buf, sizeof(buf));
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, vscp_frmw2_work(&cfg, &ev));
+  ASSERT_EQ(0, g_stub.send_calls);
+}
+
+TEST(_vscp_frmw2, plain_level1_event_after_proxy_uses_offset_zero)
+{
+  vscp_frmw2_firmware_config_t cfg;
+  init_level1_active(cfg, 0x07);
+  g_stub.ts_step = 10; // the response path busy-waits 100 us on get_timestamp()
+  std::vector<uint8_t> pbuf = proxy_ext_page_read(0x07, 0x10, 1);
+  vscp_event_t pev = make_event(VSCP_CLASS2_LEVEL1_PROTOCOL, VSCP_TYPE_PROTOCOL_EXTENDED_PAGE_READ, pbuf.data(), (uint16_t) pbuf.size());
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, vscp_frmw2_work(&cfg, &pev));
+  reset_stub();
+  g_stub.ts_step           = 10;
+  g_stub.read_value_is_reg = true;
+
+  // Called directly: the context must not keep the proxy offset
+  uint8_t buf[5] = { 0x07, 0, 0, 0x20, 1 };
+  vscp_event_t ev = make_event(VSCP_CLASS1_PROTOCOL, VSCP_TYPE_PROTOCOL_EXTENDED_PAGE_READ, buf, sizeof(buf));
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, vscp_frmw2_handle_protocol_event(&cfg, &ev));
+  ASSERT_EQ(1, g_stub.send_calls);
+  EXPECT_EQ(0x20, g_stub.last_sent_data[3]);
+  EXPECT_EQ(0x20, g_stub.last_sent_data[4]);
+}

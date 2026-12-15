@@ -7,6 +7,8 @@ tagged, rename **Unreleased** to the version and date, and start a new
 
 ## Unreleased
 
+- level2: proxy events (CLASS2.LEVEL1.PROTOCOL, class 512, the Level I protocol event with the interface GUID in front of the data) were never handled: `vscp_frmw2_work()` worked out the Level I class and data offset, but the protocol, nickname discovery and nickname wait handlers checked the class of the event itself. A new `frmw2_level1_view()` sets the class and offset, and every handler calls it, so a handler called directly no longer uses the offset an earlier proxy event left in the context. A proxy event too short for the interface GUID is ignored. Tests added
+
 ## v26.12.6 - 2026-12-15
 
 - aes: `getRandomIV()` always returned 0 on ESP32 (ESP-IDF has no `/dev/urandom`), so every encryption that left the IV to the library failed: `vscp_fwhlp_encryptFrame()` with a NULL IV (PSA and AES backends), the authenticated frames (`vscp_fwhlp_encryptFrameV1()`, `vscp_fwhlp_encodeAuthenticatedFrame()`) and the binary protocol's authenticated frames. It now uses the hardware RNG (`esp_fill_random()`) when `ESP_PLATFORM` is defined, and returns 0 for a NULL buffer. Tests added

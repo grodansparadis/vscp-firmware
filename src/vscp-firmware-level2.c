@@ -241,6 +241,40 @@ vscp_frmw2_send_probe(vscp_frmw2_firmware_context_t *pctx, int bNewNodeOnLine)
 }
 
 ///////////////////////////////////////////////////////////////////////////////
+// frmw2_level1_view
+//
+// Set pctx->vscp_class, pctx->offset and pctx->ifguid for pev. A proxy event
+// (CLASS2_LEVEL1_*, class 512-1023) is a Level I event with the GUID of the
+// interface in front of its data: its Level I class is class - 512 and its
+// Level I data starts at offset 16 (EVDTA/ADJSIZEV). Every function that
+// checks the class of a Level I event calls this first, so that it does not
+// depend on what an earlier event left in the context, and checks
+// pctx->vscp_class, not pev->vscp_class. A proxy event too short for the
+// interface GUID keeps its class and is handled as nothing.
+//
+
+static void
+frmw2_level1_view(vscp_frmw2_firmware_context_t *pctx, const vscp_event_t *const pev)
+{
+  pctx->vscp_class = 0;
+  pctx->offset     = 0;
+  memset(pctx->ifguid, 0, sizeof(pctx->ifguid));
+
+  if (NULL == pev) {
+    return;
+  }
+
+  pctx->vscp_class = pev->vscp_class;
+
+  if ((pev->vscp_class >= 512) && (pev->vscp_class < 1024) && (NULL != pev->pdata) &&
+      (pev->sizeData >= sizeof(pctx->ifguid))) {
+    memcpy(pctx->ifguid, pev->pdata, sizeof(pctx->ifguid)); // Save interface GUID
+    pctx->offset = 16;                                       // Data is at offset 16
+    pctx->vscp_class -= 512;                                 // Make it a standard level I event
+  }
+}
+
+///////////////////////////////////////////////////////////////////////////////
 // vscp_frmw2_nickname_discovery
 //
 
@@ -261,7 +295,9 @@ vscp_frmw2_nickname_discovery(vscp_frmw2_firmware_context_t *pctx, const vscp_ev
       return VSCP_ERROR_INVALID_POINTER;
     }
 
-    if ((VSCP_CLASS1_PROTOCOL == pev->vscp_class) && (VSCP_TYPE_PROTOCOL_PROBE_ACK == pev->vscp_type)) {
+    frmw2_level1_view(pctx, pev);
+
+    if ((VSCP_CLASS1_PROTOCOL == pctx->vscp_class) && (VSCP_TYPE_PROTOCOL_PROBE_ACK == pev->vscp_type)) {
       // No check for nickname if we are probing for as egment controller
       if (FRMW2_SUBSTATE_SEGCTRL_PROBE_WAITING != pctx->substate) {
         if (pctx->bUse16BitNickname) {
@@ -411,7 +447,9 @@ vscp_frmw2_nickname_wait(vscp_frmw2_firmware_context_t *pctx, const vscp_event_t
     return VSCP_ERROR_INVALID_POINTER;
   }
 
-  if (VSCP_CLASS1_PROTOCOL == pev->vscp_class) {
+  frmw2_level1_view(pctx, pev);
+
+  if (VSCP_CLASS1_PROTOCOL == pctx->vscp_class) {
 
     if (VSCP_TYPE_PROTOCOL_SET_NICKNAME == pev->vscp_type) {
       // 8-bit nickname
@@ -495,29 +533,8 @@ vscp_frmw2_work(vscp_frmw2_firmware_context_t *pctx, const vscp_event_t *const p
 
   // Check for init button press   TODO
 
-  pctx->vscp_class = 0;
-  pctx->offset     = 0;
-  memset(pctx->ifguid, 0, 16);
-
-  if (NULL != pev) {
-
-    // If there is an event we should check if we should react
-    // on it
-
-    pctx->vscp_class = pev->vscp_class;
-
-    /*
-      Check if we have a proxy event, if we have
-      remove GUID and make it a standard level I event
-    */
-    if ((pev->vscp_class >= 512) && (pev->vscp_class < 1024)) {
-      if (NULL != pev->pdata && pev->sizeData >= sizeof(pctx->ifguid)) {
-        memcpy(pctx->ifguid, pev->pdata, sizeof(pctx->ifguid)); // Save interface GUID
-      }
-      pctx->offset = 16;       // Data is at offset 16
-      pctx->vscp_class -= 512; // Make it a standard level I event
-    }
-  }
+  // A proxy event (class 512-1023) is handled as the Level I event in it
+  frmw2_level1_view(pctx, pev);
 
   switch (pctx->state) {
 
@@ -594,7 +611,9 @@ vscp_frmw2_handle_protocol_event(vscp_frmw2_firmware_context_t *pctx, const vscp
     return VSCP_ERROR_INVALID_POINTER;
   }
 
-  if (VSCP_CLASS1_PROTOCOL == pev->vscp_class) {
+  frmw2_level1_view(pctx, pev);
+
+  if (VSCP_CLASS1_PROTOCOL == pctx->vscp_class) {
 
     switch (pev->vscp_type) {
 
@@ -1408,7 +1427,7 @@ vscp_frmw2_handle_protocol_event(vscp_frmw2_firmware_context_t *pctx, const vscp
     }
   }
   // Level II
-  else if (VSCP_CLASS2_PROTOCOL == pev->vscp_class) {
+  else if (VSCP_CLASS2_PROTOCOL == pctx->vscp_class) {
 
     switch (pev->vscp_type) {
 
