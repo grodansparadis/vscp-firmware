@@ -183,3 +183,18 @@ TEST(_vscp_aes, get_random_iv_returns_requested_length)
 
   ASSERT_EQ(sizeof(iv), nread);
 }
+
+TEST(_vscp_aes, get_random_iv_differs_between_calls)
+{
+  uint8_t iv1[16] = { 0 };
+  uint8_t iv2[16] = { 0 };
+
+  ASSERT_EQ(sizeof(iv1), getRandomIV(iv1, sizeof(iv1)));
+  ASSERT_EQ(sizeof(iv2), getRandomIV(iv2, sizeof(iv2)));
+  ASSERT_NE(0, std::memcmp(iv1, iv2, sizeof(iv1)));
+}
+
+TEST(_vscp_aes, get_random_iv_null_buffer)
+{
+  ASSERT_EQ(0u, getRandomIV(NULL, 16));
+}

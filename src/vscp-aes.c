@@ -41,6 +41,19 @@ NOTE:   String length must be evenly divisible by 16byte (str_len % 16 == 0)
 #include <stdlib.h>
 #endif
 
+#if defined(ESP_PLATFORM)
+// ESP-IDF has no /dev/urandom: use the hardware random number generator
+#if defined(__has_include)
+#if __has_include(<esp_random.h>)
+#include <esp_random.h> // ESP-IDF 5 and later
+#else
+#include <esp_system.h> // ESP-IDF 4 (esp_fill_random)
+#endif
+#else
+#include <esp_system.h>
+#endif
+#endif
+
 #include <stdint.h>
 #include <stdio.h>  // file /dev/urandom
 #include <string.h> // CBC mode, for memset
@@ -699,7 +712,17 @@ void AES_CBC_decrypt_buffer(uint8_t type,uint8_t* output, const uint8_t* input, 
 
 size_t getRandomIV( uint8_t *buf, size_t len )
 {
-#ifdef WIN32
+  if (NULL == buf) {
+    return 0;
+  }
+
+#if defined(ESP_PLATFORM)
+  // ESP32: there is no /dev/urandom, so the code below always returned 0
+  // and every encryption with a library generated IV failed. The hardware
+  // RNG is truly random while the radio (WiFi/Bluetooth) is on.
+  esp_fill_random(buf, len);
+  return len;
+#elif defined(WIN32)
     int random;
     
   for ( size_t i=0; i<len; i++ ) {
