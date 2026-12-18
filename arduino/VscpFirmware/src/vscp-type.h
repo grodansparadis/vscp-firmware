@@ -48,7 +48,7 @@
             !!!!!!!!!!!!!!!!!!!!  W A R N I N G  !!!!!!!!!!!!!!!!!!!!
                            This file is auto-generated
                 see https://github.com/grodansparadis/vscp-classes
-                        Generated: 2026-12-16 14:24:55.248053
+                        Generated: 2026-12-18 16:59:06.845772
 */
  
 #ifndef VSCP_TYPE_H
@@ -626,6 +626,11 @@
 #define VSCP_TYPE_DISPLAY_SET_LED                   48  /* Set LED */
 #define VSCP_TYPE_DISPLAY_SET_COLOR                 49  /* Set RGB Color */
     
+/*  CLASS1.ENERGY_STATUS = 108  -  Energy status */
+#define VSCP_TYPE_ENERGY_STATUS_GENERAL             0   /* General event */
+#define VSCP_TYPE_ENERGY_STATUS_PRICE               1   /* Energy price */
+#define VSCP_TYPE_ENERGY_STATUS_PRICES_PUBLISHED    2   /* Energy prices published */
+    
 /*  CLASS1.IR = 110  -  IR Remote I/f */
 #define VSCP_TYPE_REMOTE_GENERAL                    0   /* General event */
 #define VSCP_TYPE_REMOTE_RC5                        1   /* RC5 Send/Receive */
@@ -913,6 +918,9 @@
     
 /*  CLASS2.LEVEL1.DISPLAY = 614  -  Class2 Level I Display */
 /* 	Event types is the same as  CLASS1.DISPLAY = 102  -  Display */
+    
+/*  CLASS2.LEVEL1.ENERGY_STATUS = 620  -  Class2 Level I Energy status */
+/* 	Event types is the same as  CLASS1.ENERGY_STATUS = 108  -  Energy status */
     
 /*  CLASS2.LEVEL1.IR = 622  -  Class2 Level I IR */
 /* 	Event types is the same as  CLASS1.IR = 110  -  IR Remote I/f */

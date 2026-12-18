@@ -7,6 +7,7 @@ tagged, rename **Unreleased** to the version and date, and start a new
 
 ## Unreleased
 
+- Class and type headers (src and arduino): CLASS1.ENERGY_STATUS (108: Type=1 Energy price, Type=2 Energy prices published) and CLASS2.LEVEL1.ENERGY_STATUS (620), from vscp-classes
 - level2: proxy events (CLASS2.LEVEL1.PROTOCOL, class 512, the Level I protocol event with the interface GUID in front of the data) were never handled: `vscp_frmw2_work()` worked out the Level I class and data offset, but the protocol, nickname discovery and nickname wait handlers checked the class of the event itself. A new `frmw2_level1_view()` sets the class and offset, and every handler calls it, so a handler called directly no longer uses the offset an earlier proxy event left in the context. A proxy event too short for the interface GUID is ignored. Tests added
 
 ## v26.12.6 - 2026-12-15

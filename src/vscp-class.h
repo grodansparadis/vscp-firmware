@@ -47,7 +47,7 @@
             !!!!!!!!!!!!!!!!!!!!  W A R N I N G  !!!!!!!!!!!!!!!!!!!!
                            This file is auto-generated
                 see https://github.com/grodansparadis/vscp-classes
-                        Generated: 2026-12-16 14:24:54.699354
+                        Generated: 2026-12-18 16:59:06.311895
 */
  
 #ifndef VSCP_CLASS_H
@@ -90,6 +90,7 @@
 #define VSCP_CLASS1_WEATHER_FORECAST         95        /* Weather forecast */
 #define VSCP_CLASS1_PHONE                    100       /* Phone */
 #define VSCP_CLASS1_DISPLAY                  102       /* Display */
+#define VSCP_CLASS1_ENERGY_STATUS            108       /* Energy status */
 #define VSCP_CLASS1_IR                       110       /* IR Remote I/f */
 #define VSCP_CLASS1_CONFIGURATION            120       /* Configuration */
 #define VSCP_CLASS1_GNSS                     206       /* Position (GNSS) */
@@ -136,6 +137,7 @@
 #define VSCP_CLASS2_LEVEL1_WEATHERFORECAST   607       /* Class2 Level I Weather Forecast */
 #define VSCP_CLASS2_LEVEL1_PHONE             612       /* Class2 Level I Phone */
 #define VSCP_CLASS2_LEVEL1_DISPLAY           614       /* Class2 Level I Display */
+#define VSCP_CLASS2_LEVEL1_ENERGY_STATUS     620       /* Class2 Level I Energy status */
 #define VSCP_CLASS2_LEVEL1_IR                622       /* Class2 Level I IR */
 #define VSCP_CLASS2_LEVEL1_GNSS              718       /* Class2 Level I GNSS */
 #define VSCP_CLASS2_LEVEL1_WIRELESS          724       /* Class2 Level I Wireless */
