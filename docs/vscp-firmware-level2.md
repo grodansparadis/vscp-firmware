@@ -233,8 +233,32 @@ stateDiagram-v2
   ASSIGN_NICK --> ACTIVE: send NEW_NODE_ONLINE
 
   PREACTIVE --> ACTIVE: SET_NICKNAME accepted
-  PREACTIVE --> NONE: timeout VSCP_SEGCTRL_RESPONSE_TIMEOUT
+  PREACTIVE --> SEND_PROBE: timeout VSCP_SEGCTRL_RESPONSE_TIMEOUT / start nickname=1
 ```
+
+## Level I Mode and Nickname Discovery
+
+With `level = VSCP_LEVEL1` the node is addressed by a nickname, not by its GUID, as on a CAN4VSCP bus. The nickname is 8 bits, or 16 bits when `bUse16BitNickname` is set. The unassigned nickname is `0xffff` in the context (`0xff` on the bus with 8-bit nicknames).
+
+**Starting up.** Before `vscp_frmw2_init()`, set `nickname` to the saved nickname, or to `0xffff` if the node has none.
+
+- Saved nickname: the node sends New Node Online with it, a heartbeat, and goes straight to the active state.
+- `0xffff`: the node runs nickname discovery. It handles no other events (registers, decision matrix, heartbeats) until it has a nickname.
+
+**Discovery.** Keep calling `vscp_frmw2_work()`, both with received events and with `NULL`, since the timeouts run from it.
+
+1. The node probes nickname 0 (New Node Online with data 0), which is the segment controller.
+2. **No segment controller:** if no Probe ACK comes within `VSCP_SEGCTRL_PROBE_TIMEOUT` (5 s), the node probes nicknames from 1 upward. A Probe ACK means the nickname is taken and the next one is probed. A nickname that gets no answer to `VSCP_PROBE_TIMEOUT_COUNT` + 1 probes, each waiting `VSCP_PROBE_TIMEOUT` (1 s), is taken: the node sends New Node Online with it and becomes active. If every nickname is taken the node goes to the error state.
+3. **Segment controller:** a Probe ACK for nickname 0 puts the node in the pre-active state, where it waits for Set Nickname (CLASS1.PROTOCOL, type 6). Set Nickname with old nickname `0xff` (8-bit) or `0xffff` (16-bit) is for this node: it takes the new nickname, answers Nickname Accepted and becomes active. Set Nickname for other nodes is ignored. If none arrives within `VSCP_SEGCTRL_RESPONSE_TIMEOUT` (300 s), the node probes for a free nickname from 1, as in step 2, without probing the segment controller again.
+
+**What the application must do.**
+
+- Save the nickname when `ops->stdreg_change()` is called with `VSCP_STD_REGISTER_NICKNAME_ID_MSB`/`_LSB`, both after discovery and after Set Nickname, and pass the saved value as `nickname` at the next start. Otherwise the node runs discovery at every start.
+- Make the transport able to send before calling `vscp_frmw2_init()`: the node sends events from it.
+- Pass every received CLASS1.PROTOCOL event to `vscp_frmw2_work()` during discovery. Level I events wrapped in CLASS2.LEVEL1 (classes 512-1023) are handled as the Level I event in them.
+- To force a new discovery (for example from an init button), set `nickname` to `0xffff`, save it and call `vscp_frmw2_init()` again.
+
+The timeouts are compile-time defines in `vscp-firmware-level2.h`.
 
 ---
 
