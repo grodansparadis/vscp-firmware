@@ -189,3 +189,4 @@ Typical target-specific implementations include:
 - `src/vscp-firmware-helper.h`
 - `src/vscp-firmware.h`
 - `docs/README.md`
+- [vscp-bootloaders](vscp-bootloaders.md): ready-made loaders and bridges for many processors, built on the same protocol

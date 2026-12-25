@@ -39,6 +39,7 @@ Local module documentation for serial protocol definitions is available in [docs
 Local module documentation for the adapter side of the CAN4VSCP serial protocol is available in [docs/vscp-can4vscp-adapter.md](docs/vscp-can4vscp-adapter.md).
 Local module documentation for the bootloader is available in [docs/vscp-bootloader.md](docs/vscp-bootloader.md).
 Host-side firmware update flow for bootloader integration is available in [docs/vscp-bootloader-host-sequence.md](docs/vscp-bootloader-host-sequence.md).
+Ready-made bootloaders and update bridges for PIC18, AVR, STM32, ESP32, nRF52, RP2040/RP2350, Kinetis, EFR32 and more, all speaking the same VSCP bootloader protocol, are in [bootloader/](bootloader/README.md) ([docs/vscp-bootloaders.md](docs/vscp-bootloaders.md)).
 Reusable VSCP link protocol callback bring-up checklist is available in [docs/examples/vscp-link-protocol-callback-checklist.md](docs/examples/vscp-link-protocol-callback-checklist.md).
 Reusable VSCP Level I firmware porting checklist is available in [docs/examples/vscp-firmware-porting-checklist.md](docs/examples/vscp-firmware-porting-checklist.md).
 

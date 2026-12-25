@@ -1,6 +1,6 @@
 # Documentation
 
-Last updated: 2026-11-20
+Last updated: 2026-12-25
 
 [![Tests](https://github.com/grodansparadis/vscp-firmware/actions/workflows/tests.yml/badge.svg)](https://github.com/grodansparadis/vscp-firmware/actions/workflows/tests.yml)
 
@@ -33,6 +33,7 @@ Complete nodes to copy from (the Blinky demo):
 - [vscp-rs485-rs422](vscp-rs485-rs422.md)
 - [vscp-bootloader](vscp-bootloader.md)
 - [vscp-bootloader-host-sequence](vscp-bootloader-host-sequence.md)
+- [vscp-bootloaders](vscp-bootloaders.md) - ready-made bootloaders and update bridges for many processors (the bootloader folder), with host tests
 - [vscp-binary](vscp-binary.md)
 - [vscp-guid-parser](vscp-guid-parser.md)
 - [vscp-ws1](vscp-ws1.md) / [vscp-ws2](vscp-ws2.md)
@@ -48,6 +49,7 @@ Examples:
 
 ## Recent updates
 
+- 2026-12-25: new [vscp-bootloaders](vscp-bootloaders.md) page: the bootloader packages (resident loaders for PIC18F K80, AT90CAN and STM32F103, ESP32 OTA, bridges for STM32 ROM, Kinetis, Gecko, nRF52, RP2040/RP2350, LPC55, SAM3X, RA4M1, CH32V307 and MSP430), the protocol and what the VSCP Works uploader does and does not send yet.
 - 2026-12-09: new [vscp-can4vscp-adapter](vscp-can4vscp-adapter.md) module, the microcontroller end of the CAN4VSCP serial protocol, with the protocol description.
 - 2026-11-20: [vscp-firmware-level2](vscp-firmware-level2.md) uses the current context field names, describes the Level I/Level II decision matrix rows (`bDmLevel1Rows`), `vscp_frmw2_setup_event()` and who frees events. [vscp-link-protocol](vscp-link-protocol.md) describes `vscp_link_parser()` as it is (one line per call), the `ops` callbacks and event ownership. [vscp-fifo](vscp-fifo.md): `vscp_fifo_clear()` deletes the queued events.
 - Added `vscp_fwhlp_parseStringValue` behavior notes in [vscp-firmware-helper](vscp-firmware-helper.md), including base-prefix handling (`0x`, `0`, `0b`) and `endptr` token parsing semantics.

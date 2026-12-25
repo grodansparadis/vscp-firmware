@@ -29,6 +29,31 @@ jobs:
       - name: Arduino library host test
         run: ./tests/arduino/run.sh
 
+  bootloader:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake gcc g++ gcc-arm-none-eabi
+
+      - name: Build bootloader tests
+        run: |
+          cmake -S bootloader/tests -B build-boot-tests -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-boot-tests -j4
+
+      - name: Run bootloader tests
+        run: ctest --test-dir build-boot-tests --output-on-failure
+
+      - name: Cross-compile the resident core (Cortex-M3)
+        run: >
+          arm-none-eabi-gcc -mcpu=cortex-m3 -mthumb -std=c99 -Os -Wall -Wextra -Werror -pedantic
+          -c bootloader/vscp-boot-resident/vscp_boot_resident.c -o /tmp/vscp_boot_resident.o
+
   arduino:
     runs-on: ubuntu-latest
 

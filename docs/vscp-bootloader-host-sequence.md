@@ -170,6 +170,7 @@ stateDiagram-v2
 ## Related Files
 
 - `docs/vscp-bootloader.md`
+- [vscp-bootloaders](vscp-bootloaders.md): the bootloader packages; its tests include a simulated uploader that follows this sequence
 - `docs/examples/vscp-bootloader-host-updater-skeleton.c`
 - `docs/examples/vscp-bootloader-host-updater-fsm-skeleton.c`
 - `src/vscp-bootloader.h`
