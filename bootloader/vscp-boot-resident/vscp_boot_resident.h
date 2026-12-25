@@ -11,7 +11,8 @@
   the application receives ENTER BOOT LOADER (type 12) for itself, it
   stores a boot request with the sender's nickname and resets. The loader
   then calls vscp_boot_resident_start(), which sends the reply (type 13)
-  the uploader is waiting for. Uploaders send ENTER only once.
+  the uploader is waiting for. The VSCP library uploader sends ENTER
+  a second time only when the first gets no answer.
 
   The code uses no 64-bit types, no heap and no recursion, and builds with
   XC8 (PIC18), avr-gcc, arm-none-eabi-gcc and host compilers.

@@ -80,21 +80,23 @@ the session.
 ### Uploading with VSCP Works or the VSCP library
 
 The VSCP library's `CBootDevice_VSCP` (used by VSCP Works' bootloader
-wizard) sends the sequence above up to the last PROGRAM BLOCK. Two
-things to know:
+wizard) sends the whole sequence above, ACTIVATE NEW IMAGE included,
+since the vscp library change of 2026-12-25 (VSCP Works releases after
+v26.12.33). Older versions stop after the last PROGRAM BLOCK; with them,
+send ACTIVATE (type 22, with the activation CRC) yourself, for example
+with VSCP Works' session window, or the node never uses the new image.
 
-1. **It does not send ACTIVATE NEW IMAGE yet.** `deviceReboot()` returns
-   success without sending anything. Without ACTIVATE, the resident
-   loaders never commit the image (the old one stays invalid and the node
-   stays in the loader) and the staging bridges never program the target.
-   Until the uploader sends it, send ACTIVATE (type 22, with the
-   activation CRC) yourself, for example with VSCP Works' session window.
-2. **It sends ENTER BOOT LOADER once, to the running application**, then
-   waits for ACK BOOT LOADER. The application must start the loader and
-   the loader must send that ACK. The resident loaders in
-   `vscp-boot-resident` do this (`vscp_boot_resident_start()`). The STM32F103 loaders start without a
-   session, so the host must send ENTER BOOT LOADER again once the loader
-   runs (CHECK is answered only inside a session).
+- ACTIVATE carries the sum of the block CRCs (`SUM_OF_BLOCKS`, the
+  default). The uploader does not do `WHOLE_IMAGE`: a node set to it
+  NACKs the ACTIVATE.
+- ENTER BOOT LOADER goes to the running application. If no ACK BOOT
+  LOADER comes within 5 s, the uploader sends ENTER once more, so a
+  loader that starts without a session (the STM32F103 loaders) gets an
+  ENTER of its own. The resident loaders in `vscp-boot-resident` answer
+  the first one (`vscp_boot_resident_start()`).
+- The uploader waits 60 s for ACTIVATE ACK (a bridge answers after it
+  has programmed its target) and 10 s for PROGRAM BLOCK ACK; a program
+  can set other times (`setActivateTimeout()`, `setProgramTimeout()`).
 
 See [../docs/vscp-bootloader-host-sequence.md](../docs/vscp-bootloader-host-sequence.md)
 for the host side in detail.
