@@ -1562,3 +1562,135 @@ TEST(_vscp_frmw2, plain_level1_event_after_proxy_uses_offset_zero)
   EXPECT_EQ(0x20, g_stub.last_sent_data[3]);
   EXPECT_EQ(0x20, g_stub.last_sent_data[4]);
 }
+
+// ---------------------------------------------------------------------------
+// Optional callbacks may be NULL
+// ---------------------------------------------------------------------------
+
+namespace {
+vscp_frmw2_ops_t g_ops_optional_null;
+
+// The ops table with restore_defaults, enter_bootloader, feed_watchdog,
+// dm_action, reset, get_ip_addr, segment_ctrl_heartbeat and
+// report_events_of_interest set to NULL
+const vscp_frmw2_ops_t* ops_optional_null()
+{
+  g_ops_optional_null                           = g_ops;
+  g_ops_optional_null.restore_defaults          = NULL;
+  g_ops_optional_null.enter_bootloader          = NULL;
+  g_ops_optional_null.feed_watchdog             = NULL;
+  g_ops_optional_null.dm_action                 = NULL;
+  g_ops_optional_null.reset                     = NULL;
+  g_ops_optional_null.get_ip_addr               = NULL;
+  g_ops_optional_null.segment_ctrl_heartbeat    = NULL;
+  g_ops_optional_null.report_events_of_interest = NULL;
+  return &g_ops_optional_null;
+}
+} // namespace
+
+TEST(_vscp_frmw2, init_accepts_null_optional_callbacks)
+{
+  reset_stub();
+  vscp_frmw2_firmware_config_t cfg;
+  init_config(cfg);
+  cfg.ops = ops_optional_null();
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, vscp_frmw2_init(&cfg));
+}
+
+TEST(_vscp_frmw2, drop_nickname_restore_without_restore_defaults_callback)
+{
+  vscp_frmw2_firmware_config_t cfg;
+  init_level1_active(cfg, 0x22);
+  cfg.ops = ops_optional_null();
+
+  // Drop nickname 0x22, flags 0x40 = restore defaults, no wait
+  uint8_t buf[3] = { 0x22, 0x40, 0x00 };
+  vscp_event_t ev = make_event(VSCP_CLASS1_PROTOCOL, VSCP_TYPE_PROTOCOL_DROP_NICKNAME, buf, 3);
+
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, vscp_frmw2_handle_protocol_event(&cfg, &ev));
+  ASSERT_EQ(0, g_stub.restore_defaults_calls);
+  ASSERT_EQ(0xffff, cfg.nickname); // dropped, node starts over
+}
+
+TEST(_vscp_frmw2, node_reset_register_without_restore_defaults_callback_not_supported)
+{
+  vscp_frmw2_firmware_config_t cfg;
+  init_level1_active(cfg, 0x22);
+  cfg.ops = ops_optional_null();
+
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, vscp_frmw2_write_reg(&cfg, VSCP_STD_REGISTER_NODE_RESET, 0x55));
+  ASSERT_EQ(VSCP_ERROR_NOT_SUPPORTED, vscp_frmw2_write_reg(&cfg, VSCP_STD_REGISTER_NODE_RESET, 0xaa));
+}
+
+TEST(_vscp_frmw2, node_reset_register_calls_restore_defaults)
+{
+  vscp_frmw2_firmware_config_t cfg;
+  init_level1_active(cfg, 0x22);
+
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, vscp_frmw2_write_reg(&cfg, VSCP_STD_REGISTER_NODE_RESET, 0x55));
+  vscp_frmw2_write_reg(&cfg, VSCP_STD_REGISTER_NODE_RESET, 0xaa);
+  ASSERT_EQ(1, g_stub.restore_defaults_calls);
+}
+
+static vscp_event_t make_enter_bootloader(const vscp_frmw2_firmware_config_t& cfg, uint8_t* buf)
+{
+  buf[0] = static_cast<uint8_t>(cfg.nickname & 0xff);
+  buf[1] = cfg.bootloader_algorithm;
+  buf[2] = cfg.guid[0];
+  buf[3] = cfg.guid[3];
+  buf[4] = cfg.guid[5];
+  buf[5] = cfg.guid[7];
+  buf[6] = static_cast<uint8_t>((cfg.page_select >> 8) & 0xff);
+  buf[7] = static_cast<uint8_t>(cfg.page_select & 0xff);
+  return make_event(VSCP_CLASS1_PROTOCOL, VSCP_TYPE_PROTOCOL_ENTER_BOOT_LOADER, buf, 8);
+}
+
+TEST(_vscp_frmw2, enter_bootloader_without_callback_sends_nack)
+{
+  vscp_frmw2_firmware_config_t cfg;
+  init_level1_active(cfg, 0x22);
+  cfg.ops = ops_optional_null();
+
+  uint8_t buf[8];
+  vscp_event_t ev = make_enter_bootloader(cfg, buf);
+
+  vscp_frmw2_handle_protocol_event(&cfg, &ev);
+  ASSERT_EQ(0, g_stub.enter_bootloader_calls);
+  ASSERT_EQ(1, g_stub.send_calls);
+  ASSERT_EQ(VSCP_TYPE_PROTOCOL_NACK_BOOT_LOADER, g_stub.last_sent.vscp_type);
+}
+
+TEST(_vscp_frmw2, enter_bootloader_calls_callback)
+{
+  vscp_frmw2_firmware_config_t cfg;
+  init_level1_active(cfg, 0x22);
+
+  uint8_t buf[8];
+  vscp_event_t ev = make_enter_bootloader(cfg, buf);
+
+  vscp_frmw2_handle_protocol_event(&cfg, &ev);
+  ASSERT_EQ(1, g_stub.enter_bootloader_calls);
+}
+
+TEST(_vscp_frmw2, feed_dm_without_dm_action_callback_does_nothing)
+{
+  vscp_frmw2_firmware_config_t cfg;
+  init_config(cfg);
+  cfg.level = VSCP_LEVEL1;
+  cfg.ops   = ops_optional_null();
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, vscp_frmw2_init(&cfg));
+  reset_stub();
+
+  Dm1Row row = make_dm1_row(VSCP_LEVEL1_DM_FLAG_ENABLED);
+  setup_dm1(cfg, &row, 1);
+
+  uint8_t buf[3] = { 0, 0, 0 };
+  vscp_event_t ev;
+  std::memset(&ev, 0, sizeof(ev));
+  ev.sizeData = 3;
+  ev.pdata    = buf;
+
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, vscp_frmw2_feed_level1_dm(&cfg, &ev));
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, vscp_frmw2_feed_level2_dm(&cfg, &ev));
+  ASSERT_EQ(0, g_stub.dm_action_calls);
+}

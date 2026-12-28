@@ -1,6 +1,6 @@
 # vscp-firmware-level2
 
-Last updated: 2026-11-20
+Last updated: 2026-12-28
 
 This document describes the VSCP Level II firmware framework implemented by:
 
@@ -144,7 +144,13 @@ All platform-specific behavior is provided through a `vscp_frmw2_ops_t` operatio
 Populate the struct and assign it to `ctx.ops` before calling `vscp_frmw2_init()`.
 Every callback receives `pctx` as its first argument.
 
-Mandatory (`vscp_frmw2_init()` returns `VSCP_ERROR_INIT_MISSING` if one is NULL): `get_milliseconds`, `get_timestamp`, `send_event`, `set_event_time`, `read_reg`, `write_reg`, `stdreg_change`. Set the others to NULL if they are not used.
+Mandatory (`vscp_frmw2_init()` returns `VSCP_ERROR_INIT_MISSING` if one is NULL): `get_milliseconds`, `get_timestamp`, `send_event`, `set_event_time`, `read_reg`, `write_reg`, `stdreg_change`. Set the others to NULL if they are not used:
+
+- `dm_action` NULL: decision matrix rows trigger no action
+- `restore_defaults` NULL: writing 0x55/0xaa to the restore defaults register answers `VSCP_ERROR_NOT_SUPPORTED`; drop nickname and reset device restart the node without restoring defaults
+- `enter_bootloader` NULL: enter boot loader mode is answered with a NACK
+- `feed_watchdog` NULL: the watchdog is not fed during waits
+- `reset`, `get_ip_addr`, `segment_ctrl_heartbeat` and `report_events_of_interest` are not called by the current firmware
 
 Time and lifecycle callbacks:
 

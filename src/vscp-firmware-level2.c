@@ -780,12 +780,14 @@ vscp_frmw2_handle_protocol_event(vscp_frmw2_firmware_context_t *pctx, const vscp
           if (flags & 0x80) {
             while (1) {
               // Feed watchdog
-              pctx->ops->feed_watchdog(pctx);
+              if (NULL != pctx->ops->feed_watchdog) {
+                pctx->ops->feed_watchdog(pctx);
+              }
             }
           }
 
           // Restore defaults
-          if (flags & 0x40) {
+          if ((flags & 0x40) && (NULL != pctx->ops->restore_defaults)) {
             pctx->ops->restore_defaults(pctx);
           }
 
@@ -799,7 +801,9 @@ vscp_frmw2_handle_protocol_event(vscp_frmw2_firmware_context_t *pctx, const vscp
             pctx->timer = pctx->ops->get_milliseconds(pctx);
             while ((pctx->ops->get_milliseconds(pctx) - pctx->timer) < tm) {
               // Feed watchdog
-              pctx->ops->feed_watchdog(pctx);
+              if (NULL != pctx->ops->feed_watchdog) {
+                pctx->ops->feed_watchdog(pctx);
+              }
             }
           }
           vscp_frmw2_init(pctx);
@@ -938,7 +942,7 @@ vscp_frmw2_handle_protocol_event(vscp_frmw2_firmware_context_t *pctx, const vscp
         if ((8 == ADJSIZEV) && (EVDTA(0) == (pctx->nickname & 0xff)) && (EVDTA(1) == pctx->bootloader_algorithm) &&
             (EVDTA(2) == pctx->guid[0]) && (EVDTA(3) == pctx->guid[3]) && (EVDTA(4) == pctx->guid[5]) &&
             (EVDTA(5) == pctx->guid[7]) && (EVDTA(6) == ((pctx->page_select >> 8) & 0xff)) &&
-            (EVDTA(7) == ((pctx->page_select) & 0xff))) {
+            (EVDTA(7) == ((pctx->page_select) & 0xff)) && (NULL != pctx->ops->enter_bootloader)) {
 
           // Positive response is sent by bootloader
 
@@ -1003,7 +1007,9 @@ vscp_frmw2_handle_protocol_event(vscp_frmw2_firmware_context_t *pctx, const vscp
 
           if (0x0f == pctx->reset_device_flags) {
             pctx->reset_device_flags = 0;
-            pctx->ops->restore_defaults(pctx);
+            if (NULL != pctx->ops->restore_defaults) {
+              pctx->ops->restore_defaults(pctx);
+            }
             vscp_frmw2_init(pctx);
             // pctx->ops->reset(pctx);
           }
@@ -1868,6 +1874,9 @@ vscp_frmw2_write_reg(vscp_frmw2_firmware_context_t *pctx, uint32_t reg, uint8_t 
     else if (0xaa == val) {
       if ((timer - pctx->timer) < 1000) {
         pctx->timer = 0;
+        if (NULL == pctx->ops->restore_defaults) {
+          return VSCP_ERROR_NOT_SUPPORTED;
+        }
         return pctx->ops->restore_defaults(pctx);
       }
       else {
@@ -2446,6 +2455,11 @@ vscp_frmw2_feed_level1_dm(vscp_frmw2_firmware_context_t *pctx, const vscp_event_
     return VSCP_ERROR_INVALID_POINTER;
   }
 
+  // No action callback, no actions
+  if (NULL == pctx->ops || NULL == pctx->ops->dm_action) {
+    return VSCP_ERROR_SUCCESS;
+  }
+
   for (uint8_t row = 0; row < pctx->nDmRows; row++) {
 
     // Is the DM row enabled?
@@ -2510,6 +2524,11 @@ vscp_frmw2_feed_level2_dm(vscp_frmw2_firmware_context_t *pctx, const vscp_event_
 
   if (pev->sizeData > 0 && NULL == pev->pdata) {
     return VSCP_ERROR_INVALID_POINTER;
+  }
+
+  // No action callback, no actions
+  if (NULL == pctx->ops || NULL == pctx->ops->dm_action) {
+    return VSCP_ERROR_SUCCESS;
   }
 
   for (uint8_t row = 0; row < pctx->nDmRows; row++) {
