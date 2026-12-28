@@ -1,3 +1,5 @@
+**Documentation:** [docs](docs/README.md)
+
 ![License](https://img.shields.io/badge/license-MIT-blue.svg)
 [![Tests](https://github.com/grodansparadis/vscp-firmware/actions/workflows/tests.yml/badge.svg)](https://github.com/grodansparadis/vscp-firmware/actions/workflows/tests.yml)
 [![Project Status: Active – The project has reached a stable, usable state and is being actively developed.](https://www.repostatus.org/badges/latest/active.svg)](https://www.repostatus.org/#active)
