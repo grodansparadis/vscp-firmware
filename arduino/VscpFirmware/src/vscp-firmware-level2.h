@@ -348,7 +348,15 @@ typedef vscp_frmw2_firmware_context_t vscp_frmw2_firmware_config_t;
  *   get_milliseconds, get_timestamp, send_event, set_event_time,
  *   read_reg, write_reg, stdreg_change
  *
- * All other fields are optional; set unused pointers to NULL.
+ * All other fields are optional; set unused pointers to NULL:
+ *   dm_action         - NULL: decision matrix rows trigger no action
+ *   restore_defaults  - NULL: the restore defaults register (0x55/0xaa)
+ *                       answers VSCP_ERROR_NOT_SUPPORTED; drop nickname and
+ *                       reset device restart the node without restoring
+ *   enter_bootloader  - NULL: enter boot loader mode is answered with a NACK
+ *   feed_watchdog     - NULL: not fed during waits
+ *   reset, get_ip_addr, segment_ctrl_heartbeat, report_events_of_interest
+ *                     - not called by the current firmware
  */
 typedef struct vscp_frmw2_ops {
 
