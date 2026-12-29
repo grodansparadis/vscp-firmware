@@ -58,9 +58,9 @@
 
 #define VSCP_FIRMWARE_LIB_VERSION_YEAR  26
 #define VSCP_FIRMWARE_LIB_VERSION_MONTH 12
-#define VSCP_FIRMWARE_LIB_VERSION_PATCH 18
-#define VSCP_FIRMWARE_LIB_VERSION_STR   "26.12.18"
-#define VSCP_FIRMWARE_LIB_VERSION       0x1A0C0012UL
+#define VSCP_FIRMWARE_LIB_VERSION_PATCH 19
+#define VSCP_FIRMWARE_LIB_VERSION_STR   "26.12.19"
+#define VSCP_FIRMWARE_LIB_VERSION       0x1A0C0013UL
 
 // No casts so it also works in #if expressions
 #define VSCP_FIRMWARE_LIB_VERSION_CODE(year, month, patch)                                                             \
