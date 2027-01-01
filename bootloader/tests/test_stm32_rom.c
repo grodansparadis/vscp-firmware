@@ -4,7 +4,7 @@
 
   This file is part of VSCP (https://www.vscp.org)
   The MIT License (MIT)
-  Copyright (c) 2026 Ake Hedman, the VSCP project <info@vscp.org>
+  Copyright (c) 2026-2027 Ake Hedman, the VSCP project <info@vscp.org>
 */
 
 #include "profiles.h"

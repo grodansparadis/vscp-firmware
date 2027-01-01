@@ -5,7 +5,7 @@
 // fits small boards (an Arduino Uno has 32 KB flash and 2 KB RAM).
 //
 // The MIT License (MIT)
-// Copyright (c) 2000-2026 Ake Hedman, the VSCP Project <info@grodansparadis.com>
+// Copyright (c) 2000-2027 Ake Hedman, the VSCP Project <info@grodansparadis.com>
 // This file is part of VSCP - Very Simple Control Protocol - https://www.vscp.org
 // (See LICENSE text in the vscp-firmware repository.)
 
